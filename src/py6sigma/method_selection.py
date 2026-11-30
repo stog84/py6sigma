@@ -128,45 +128,62 @@ def select_statistical_method(
         elif objective == "variance" and samples > 1 and paired:
             warnings.append("Variance comparisons for paired observations require a dedicated method.")
         elif objective == "variance" and samples == 1:
-            if distribution == "normal":
-                add("1-Variance test", "Compare one population variance to a specified value; normality is important.")
-            elif distribution == "unknown":
-                missing.append("Assess the distribution and specify the reference variance.")
-            else:
-                warnings.append("A one-variance chi-square test is sensitive to non-normality; seek a suitable alternative.")
+            add(
+                "1-Variance test",
+                "Compares one population standard deviation to a specified value. "
+                "Bonett is for continuous data; chi-square assumes normality and is "
+                "highly sensitive to non-normality.",
+                available=True,
+            )
         elif objective == "variance":
-            add("Test for equal variances (Levene)", "For independent groups; robust to moderate non-normality.")
+            if samples == 2:
+                add("2-Variance test (F, Bonett and Levene)",
+                    "Default for independent continuous samples; F is sensitive to non-normality. "
+                    "Bonett requires at least 6 observations per group.",
+                    available=True)
+                add("2-Variance test (Bonett and Levene)",
+                    "Optional for independent continuous samples; Bonett requires at least 6 observations per group.",
+                    available=True)
+            else:
+                add("Test for equal variances (Levene)",
+                    "For independent continuous groups; also reports multiple comparisons and Bartlett's test.",
+                    available=True)
             if distribution == "normal":
                 add("2-Variance test (F)" if samples == 2 else "Bartlett test",
-                    "For independent normally distributed groups; sensitive to non-normality.")
+                    "For independent normally distributed groups; sensitive to non-normality.",
+                    available=True)
         elif distribution == "unknown":
             missing.append("Assess the relevant distribution: paired differences, or observations within each group.")
         elif samples == 1:
             if distribution == "normal":
                 add("1-Sample t test", "Tests the population mean against a specified value.", available=True)
             else:
-                add("1-Sample Sign test", "Tests a median against a specified value; does not test the mean.")
+                add("1-Sample Sign test", "Tests a median against a specified value; does not test the mean.", available=True)
         elif samples == 2 and paired:
             if distribution == "normal":
-                add("Paired t test", "Tests the mean of paired differences; assess their distribution.")
+                add("Paired t test", "Tests the mean of paired differences; assess their distribution.", available=True)
             else:
                 add("1-Sample Sign test on paired differences", "Tests the median paired difference; not the mean.")
                 add("Wilcoxon signed-rank test", "For paired differences; requires suitable symmetry for a location interpretation.")
         elif samples == 2:
             if distribution == "normal":
-                add("2-Sample t test (Welch)", "Compares means of independent groups without assuming equal variances.")
+                add("2-Sample t test (Welch)", "Compares means of independent groups without assuming equal variances.", available=True)
             else:
-                add("Mann-Whitney test", "For independent groups; a median interpretation requires additional shape assumptions.")
+                add("Mann-Whitney test", "For independent groups; a median interpretation requires additional shape assumptions.", available=True)
         elif distribution == "normal":
-            add("One-Way ANOVA", "Compares group means; check independence and variance assumptions.")
+            add(
+                "One-Way ANOVA",
+                "Compares independent group means; check normality and equal-variance assumptions.",
+                available=True,
+            )
         else:
-            add("Mood's median test", "Compares group medians; check independence and limitations.")
+            add("Mood's median test", "Compares group medians; check independence and limitations.", available=True)
             add("Kruskal-Wallis test", "Compares distributions of independent groups; median interpretation requires assumptions.")
     elif y_type == "continuous" and x_type == "continuous" and objective in ("correlation", "regression"):
         if objective == "correlation":
-            add("Correlation analysis", "Pearson measures linear association; Spearman measures rank association.")
+            add("Correlation analysis", "Pearson measures linear association; Spearman measures rank association.", available=True)
         else:
-            add("Simple linear regression", "Check linearity, residuals, independence and variance assumptions.")
+            add("Simple linear regression", "Check linearity, residuals, independence and variance assumptions.", available=True)
         warnings.append("Association does not establish causation; normality of X or Y alone is not the regression criterion.")
     elif y_type == "discrete" and objective in ("association", "proportion") and x_type in ("discrete", None):
         if objective == "association":
@@ -177,7 +194,7 @@ def select_statistical_method(
             elif paired:
                 warnings.append("Paired categorical data need a dedicated method, such as McNemar's test for binary pairs.")
             else:
-                add("Chi-square test of independence", "For categorical variables and independent observations; check expected counts.")
+                add("Chi-square test of independence", "For categorical variables and independent observations; check expected counts.", available=True)
         elif binary is None:
             missing.append("Specify whether the outcome has exactly two categories.")
         elif not binary:
@@ -185,7 +202,7 @@ def select_statistical_method(
         elif samples is None:
             missing.append("Specify the number of samples or groups.")
         elif samples == 1:
-            add("1-Proportion test", "Compare one binary proportion with a specified value; check approximation requirements.")
+            add("1-Proportion test", "Compare one binary proportion with a specified value using an exact test.", available=True)
         elif x_type is None:
             missing.append("Specify a discrete grouping variable.")
         elif paired is None:
@@ -193,7 +210,7 @@ def select_statistical_method(
         elif paired:
             warnings.append("Paired binary proportions need a dedicated paired analysis.")
         elif samples == 2:
-            add("2-Proportion test", "Compare independent binary proportions; check approximation requirements.")
+            add("2-Proportion test", "Compare independent binary proportions using a Z-test and Fisher's exact test for a zero difference.", available=True)
         else:
             warnings.append("More than two proportions require a suitable multi-group analysis.")
     else:

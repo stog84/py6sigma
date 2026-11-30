@@ -6,7 +6,7 @@ from dataclasses import asdict
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from .analysis import Analysis
+from .analysis import Analysis, AndersonResult, RunsResult, ShapiroResult
 
 
 def main() -> None:
@@ -15,7 +15,7 @@ def main() -> None:
         description="py6sigma: open-source Python tools for Lean Six Sigma statistical analysis.",
         epilog=(
             "Library capabilities (via import py6sigma):\n"
-            "  - Descriptive statistics, runs and normality tests, one-sample t-test\n"
+            "  - 1-variance test; One-way ANOVA; one-sample, independent two-sample, and paired t-tests\n"
             "  - Normal process capability and sigma levels from defect counts\n"
             "  - Histograms, boxplots, run charts, normal probability plots,\n"
             "    Pareto charts and scatter plots\n"
@@ -47,8 +47,11 @@ def main() -> None:
             results.append(("Capability", analysis.capability(args.lsl, args.usl)))
         for title, result in results:
             print(f"\n{title}")
-            for name, value in asdict(result).items():
-                print(f"  {name}: {value}")
+            if isinstance(result, (RunsResult, ShapiroResult, AndersonResult)):
+                print(result)
+            else:
+                for name, value in asdict(result).items():
+                    print(f"  {name}: {value}")
         if not args.no_plots:
             analysis.histogram()
             analysis.boxplot()

@@ -16,7 +16,9 @@ def test_cli_help(module):
     assert "usage: py6sigma" in result.stdout
     assert "Lean Six Sigma" in result.stdout
     assert "Library capabilities" in result.stdout
-    assert "one-sample t-test" in result.stdout
+    assert "paired t-tests" in result.stdout
+    assert "1-variance test" in result.stdout
+    assert "One-way ANOVA" in result.stdout
     assert "Pareto" in result.stdout
     assert "Python API" in result.stdout
     assert "--file" in result.stdout
@@ -35,6 +37,9 @@ def test_csv_cli(tmp_path, module):
     assert "Runs test" in result.stdout
     assert "Anderson-Darling test" in result.stdout
     assert "Capability" in result.stdout
+    assert result.stdout.count("Null hypothesis") == 3
+    assert result.stdout.count("Alternative hypothesis") == 3
+    assert result.stdout.count("Conclusion (with 95% confidence)") == 3
     result = subprocess.run(cmd + ["--lsl", "10"], capture_output=True, text=True, env=env)
     assert result.returncode == 0, result.stderr
     assert "Capability" in result.stdout

@@ -2,7 +2,17 @@
 
 from matplotlib.pyplot import show
 
-from .analysis import Analysis, AndersonResult, CapabilityPerformance, CapabilityResult, DescriptiveResult, OneSampleTResult, RunChartResult, RunsResult, SigmaResult, TestResult, sigma_level
+from .analysis import Analysis, AndersonResult, AnovaGroupResult, CapabilityPerformance, CapabilityResult, DescriptiveResult, OneSampleTResult, OneVarianceResult, OneWayAnovaResult, PairedTResult, TwoSampleTResult, RunChartResult, RunsResult, ShapiroResult, SigmaResult, TestResult, sigma_level
+from ._two_variance import TwoVarianceResult, VarianceRatioMethod
+from ._equal_variances import EqualVarianceGroup, EqualVarianceTest, EqualVariancesResult
+from ._one_sample_sign import OneSampleSignResult, SignConfidenceInterval
+from ._mann_whitney import MannWhitneyResult
+from ._moods_median import MoodMedianGroup, MoodMedianResult
+from ._correlation import CorrelationPair, CorrelationResult
+from ._regression import LackOfFitResult, LinearRegressionResult, RegressionCoefficient
+from ._chi_square import ChiSquareMethod, ChiSquareResult, chi_square_test
+from ._one_proportion import OneProportionResult, one_proportion_test
+from ._two_proportion import TwoProportionResult, two_proportion_test
 from .pareto import pareto_chart
 from .method_selection import MethodCandidate, MethodSelection, select_statistical_method, xy_table_choice
 from .scatter import scatter_plot
@@ -10,17 +20,45 @@ from .scatter import scatter_plot
 __all__ = [
     "Analysis",
     "AndersonResult",
+    "AnovaGroupResult",
     "CapabilityPerformance",
     "CapabilityResult",
+    "ChiSquareMethod",
+    "ChiSquareResult",
     "DescriptiveResult",
+    "CorrelationPair",
+    "CorrelationResult",
+    "EqualVarianceGroup",
+    "EqualVarianceTest",
+    "EqualVariancesResult",
+    "LackOfFitResult",
+    "LinearRegressionResult",
+    "MannWhitneyResult",
+    "MoodMedianGroup",
+    "MoodMedianResult",
     "OneSampleTResult",
+    "OneProportionResult",
+    "OneSampleSignResult",
+    "OneVarianceResult",
+    "OneWayAnovaResult",
+    "PairedTResult",
+    "TwoSampleTResult",
+    "TwoProportionResult",
+    "TwoVarianceResult",
+    "VarianceRatioMethod",
     "MethodCandidate",
     "MethodSelection",
     "RunChartResult",
+    "RegressionCoefficient",
     "RunsResult",
+    "ShapiroResult",
     "SigmaResult",
+    "SignConfidenceInterval",
     "TestResult",
     "pareto_chart",
+    "chi_square_test",
+    "one_proportion_test",
+    "two_proportion_test",
     "scatter_plot",
     "select_statistical_method",
     "xy_table_choice",
