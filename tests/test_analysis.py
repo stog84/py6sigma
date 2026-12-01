@@ -1,4 +1,5 @@
 import math
+from inspect import signature
 import warnings
 from dataclasses import replace
 
@@ -1721,7 +1722,12 @@ def test_normality_tests():
         warnings.simplefilter("error", FutureWarning)
         result = analysis.anderson_test()
     assert result.statistic == pytest.approx(0.23357648978269907)
-    assert result.critical_values == pytest.approx((0.511, 0.575, 0.685, 0.795, 0.943))
+    expected_critical_values = (
+        (0.511, 0.575, 0.685, 0.795, 0.943)
+        if "method" in signature(stats.anderson).parameters
+        else stats.anderson(DATA, dist="norm").critical_values
+    )
+    assert result.critical_values == pytest.approx(expected_critical_values)
     assert result.significance_levels == pytest.approx((15, 10, 5, 2.5, 1))
 
 
