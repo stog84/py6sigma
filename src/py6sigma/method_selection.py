@@ -19,6 +19,117 @@ class MethodSelection:
     warnings: tuple[str, ...]
 
 
+def select_control_chart(
+    *,
+    data_type: Literal["continuous", "attribute"] | None = None,
+    subgroup_size: int | None = None,
+    attribute_type: Literal["defectives", "defects"] | None = None,
+    constant_size: bool | None = None,
+) -> MethodSelection:
+    """Suggest charts from process metadata without fitting data or checking assumptions.
+
+    subgroup_size describes continuous measurements. For attributes, constant_size
+    means equal numbers inspected (defectives) or equal inspection exposure (defects).
+    """
+    if data_type not in ("continuous", "attribute", None):
+        raise ValueError("data_type must be 'continuous', 'attribute', or None")
+    if attribute_type not in ("defectives", "defects", None):
+        raise ValueError("attribute_type must be 'defectives', 'defects', or None")
+    if subgroup_size is not None and (
+        isinstance(subgroup_size, bool) or not isinstance(subgroup_size, Integral) or subgroup_size < 1
+    ):
+        raise ValueError("subgroup_size must be a positive integer or None")
+    if constant_size is not None and not isinstance(constant_size, bool):
+        raise ValueError("constant_size must be a boolean or None")
+    if data_type == "continuous" and attribute_type is not None:
+        raise ValueError("attribute_type applies only to attribute data")
+    if data_type == "attribute" and subgroup_size is not None:
+        raise ValueError("use constant_size for attribute data, not subgroup_size")
+
+    candidates: list[MethodCandidate] = []
+    missing: list[str] = []
+    warnings = [
+        "Preliminary guidance only; preserve collection order and verify independence and model assumptions.",
+        "Implemented charts use estimated 3-sigma limits and default to Test 1; no automatic assumption checks.",
+    ]
+    if data_type is None:
+        missing.append("Specify data_type: continuous measurements or attribute counts.")
+    elif data_type == "continuous":
+        warnings.append("Use rational subgroups and assess the normal-theory assumptions.")
+        if subgroup_size is None:
+            missing.append("Specify subgroup_size (1 for individual measurements).")
+        else:
+            chart = "I-MR" if subgroup_size == 1 else "Xbar-R" if subgroup_size <= 8 else "Xbar-S"
+            available = constant_size is not False or subgroup_size == 1
+            candidates.append(MethodCandidate(
+                chart, available,
+                "i_mr_chart(): individual observations." if chart == "I-MR" else
+                "xbar_r_chart(): equal-sized rational subgroups of 2-8 measurements." if chart == "Xbar-R" else
+                "xbar_s_chart(): equal-sized rational subgroups of 9 or more measurements.",
+            ))
+            if not available:
+                warnings.append("Unequal-sized continuous subgroups are not implemented.")
+    else:
+        warnings.append(
+            "Defectives count each item once (binomial); defects allow multiple occurrences per item (Poisson)."
+        )
+        warnings.append(
+            "Classical limits do not adjust for overdispersion or underdispersion. "
+            "Investigate the process and consider Laney P'/U' charts when appropriate; these are not implemented."
+        )
+        if attribute_type is None:
+            missing.append("Specify attribute_type: defective units ('defectives') or multiple defects ('defects').")
+        if constant_size is None:
+            missing.append("Specify constant_size: equal numbers inspected or equal inspection exposure.")
+        if attribute_type is not None and constant_size is not None:
+            if attribute_type == "defectives":
+                if constant_size:
+                    candidates.append(MethodCandidate("NP", True, "np_chart(): number of defective units."))
+                candidates.append(MethodCandidate("P", True, "p_chart(): proportion of defective units."))
+                if not constant_size:
+                    warnings.append(
+                        "P is usually easier to interpret with varying sample sizes. "
+                        "np_chart() also supports them, with a varying center line and limits."
+                    )
+            else:
+                if constant_size:
+                    candidates.append(MethodCandidate(
+                        "C", True, "c_chart(): defect counts for equal inspection exposure.",
+                    ))
+                candidates.append(MethodCandidate(
+                    "U", True, "u_chart(): defects per unit; constant or varying inspection exposure.",
+                ))
+    return MethodSelection(tuple(candidates), tuple(missing), tuple(warnings))
+
+
+def control_chart_choice() -> str:
+    """Return a readable selection guide for the seven implemented chart families."""
+    scenarios = (
+        ("Continuous: individual measurements", select_control_chart(data_type="continuous", subgroup_size=1)),
+        ("Continuous: rational subgroups of 2-8", select_control_chart(data_type="continuous", subgroup_size=8)),
+        ("Continuous: rational subgroups of 9+", select_control_chart(data_type="continuous", subgroup_size=9)),
+        ("Defective units: equal sample sizes", select_control_chart(
+            data_type="attribute", attribute_type="defectives", constant_size=True)),
+        ("Defective units: varying sample sizes", select_control_chart(
+            data_type="attribute", attribute_type="defectives", constant_size=False)),
+        ("Multiple defects: equal inspection exposure", select_control_chart(
+            data_type="attribute", attribute_type="defects", constant_size=True)),
+        ("Multiple defects: varying inspection exposure", select_control_chart(
+            data_type="attribute", attribute_type="defects", constant_size=False)),
+    )
+    return "\n".join((
+        "Control chart selection guide", "",
+        *(f"{situation}: {', '.join(c.name for c in selection.candidates)}"
+          for situation, selection in scenarios),
+        "",
+        "Defective units: each item is classified once. Defects: an item can have several.",
+        "NP also accepts varying sample sizes, but P is usually easier to interpret.",
+        "Guidance is not an assumption check; verify independence, rational subgroups and binomial/Poisson models.",
+        "Continuous subgroup charts currently require equal subgroup sizes.",
+        "Use select_control_chart() for candidate notes, missing information and limitations.",
+    ))
+
+
 def xy_table_choice() -> str:
     """Return an overview generated from the method-selection guidance."""
     scenarios = (

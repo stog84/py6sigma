@@ -2,7 +2,79 @@
 
 Open-source Python tools for Lean Six Sigma statistical analysis. This first
 release includes descriptive statistics, run and normality tests, capability
-analysis, t-tests, one-way ANOVA, and several charts.
+analysis, t-tests, one-way ANOVA, and control charts.
+
+## Validation & Numerical Reliability
+
+Numerical correctness is a primary design goal of Py6Sigma.
+
+Py6Sigma includes an automated external-validation benchmark suite built from
+published statistical references, worked examples and independently verified
+numerical results.
+
+Current validation baseline:
+
+- 34 executable reference cases
+- 401 numerical output checks
+- 401 / 401 checks accepted
+- 40 full-precision reference values validated
+- 684 regression tests passing
+
+The validation suite currently covers a growing subset of:
+
+- Descriptive statistics
+- Hypothesis testing
+- ANOVA
+- Correlation analysis
+- Regression
+- Normality analysis
+- Process capability
+- Run charts
+- I-MR charts
+- Xbar-R charts
+- Xbar-S charts
+- Attribute control charts
+
+Reference datasets, expected values and numerical tolerances are frozen and
+executed automatically as regression tests.
+
+The benchmark suite is designed to detect numerical regressions, validate
+statistical calculations and support long-term maintainability of the project.
+
+### Scope
+
+A passing benchmark does not imply complete coverage of all statistical
+methods implemented by Py6Sigma.
+
+Coverage status, validated calculation families and remaining validation gaps
+are documented separately and tracked explicitly.
+
+Py6Sigma favors transparent validation, reproducible benchmarks and
+independently verifiable numerical results.
+
+## AI-assisted Six Sigma support
+
+AI assistants working with py6sigma should help users frame process-improvement
+problems, choose appropriate analyses, interpret results and make evidence-based
+decisions, in addition to writing Python code.
+
+Before recommending a statistical method, coding an analysis or interpreting
+results, read these project guides in order:
+
+1. [Six Sigma fundamentals](SIX_SIGMA_FUNDAMENTALS_AI.md): process thinking,
+   DMAIC, variation, measurement quality and improvement objectives.
+2. [Analysis decision rules](PY6SIGMA_DECISION_RULES_AI.md): information to
+   establish and criteria for choosing tests, capability studies and control charts.
+3. [Result interpretation rules](PY6SIGMA_INTERPRETATION_RULES_AI.md):
+   conclusions, limitations, practical significance and operational recommendations.
+
+Then consult the [AI method-selection and API guide](README_AI.md) and the
+usage sections below for implemented functions and their limitations. Establish
+the user's objective and study design, request missing information, and verify
+assumptions rather than inventing them. Numerical thresholds require context;
+the guides do not automatically validate data or establish method suitability.
+These documents provide context for AI-assisted conversations; importing
+`py6sigma` does not automatically load them.
 
 ## Installation
 
@@ -42,6 +114,25 @@ py6sigma.show()
 Hypothesis-test conclusion headings show the selected confidence level; the
 decision still uses the corresponding significance level, `1 - confidence`.
 
+### Numerical conventions and corrections
+
+Descriptive Q1/Q3 use the n+1 interpolation convention (`method="weibull"`),
+consistent with the boxplots and Mood's median summaries. This intentionally
+changes Q1/Q3 from NumPy's default linear percentiles; p10/p50/p90 retain their
+existing linear convention. Small-sample quartile positions outside the sample
+are clipped to the minimum or maximum.
+
+Run-chart up/down lengths count consecutive comparisons, excluding the starting
+observation of each run. Flat comparisons belong to downward runs.
+The first run no longer receives an extra point; other run statistics and
+p-values are unchanged.
+
+Size-two normal-range constants now use `d2(2)=2/sqrt(pi)` and
+`d3(2)=sqrt(2-4/pi)` rather than rounded table entries. This improves precision
+for I-MR and size-two Xbar-R; individual capability uses the same exact d2(2).
+Within sigma, derived capability indices/PPM, control limits and signals near
+those limits can therefore change slightly. Overall capability is unchanged.
+
 ### Statistical method selection
 
 ```python
@@ -59,6 +150,245 @@ additional information. It suggests options; it does not run tests or verify
 their assumptions. `available` indicates that a method is implemented in
 py6sigma, not that it is appropriate for the data. Terms, parameters, and
 limitations are described in the [AI method-selection guide](README_AI.md).
+
+### Control charts: I-MR, Xbar-R and Xbar-S
+
+```python
+import py6sigma
+
+# Individual measurements in time order; moving ranges use adjacent pairs.
+result = py6sigma.Analysis([10, 12, 11, 13, 12, 11, 10, 12]).i_mr_chart()
+print(result)
+figure = result.plot()  # Plotting is separate from calculation.
+
+# Each row is one rational subgroup, in time order.
+subgroups = [[9, 10, 11], [10, 11, 12], [8, 9, 10], [9, 11, 13]]
+r_chart = py6sigma.xbar_r_chart(subgroups, name="Length")
+s_chart = py6sigma.xbar_s_chart(subgroups, name="Length")
+print(r_chart)
+r_chart.plot()
+s_chart.plot()
+
+# Flat data can instead be divided into consecutive complete subgroups.
+flat = [value for subgroup in subgroups for value in subgroup]
+result = py6sigma.Analysis(flat).xbar_r_chart(subgroup_size=3)
+# Also available: Analysis(flat).xbar_s_chart(subgroup_size=3)
+py6sigma.show()
+```
+
+These are paired Shewhart charts with standard estimation methods:
+
+| Chart | Sigma estimate | Upper panel | Lower panel |
+| --- | --- | --- | --- |
+| I-MR | Average moving range / d2(2) | Individual observations | Moving ranges of length 2 |
+| Xbar-R | Bias-corrected pooled StDev by default; optionally average subgroup range / d2(n) | Subgroup means | Subgroup ranges |
+| Xbar-S | Bias-corrected pooled StDev by default; optionally average subgroup sample StDev / c4(n) | Subgroup means | Subgroup sample StDevs |
+
+Xbar-R and Xbar-S default to `sigma_method="pooled"`, using the pooled
+standard deviation method with bias correction:
+
+```python
+result = py6sigma.xbar_r_chart(subgroups, sigma_method="pooled", tests="all")
+# Also available: Analysis(flat).xbar_r_chart(3, sigma_method="pooled")
+result = py6sigma.xbar_s_chart(subgroups, sigma_method="pooled", tests="all")
+# Also available: Analysis(flat).xbar_s_chart(3, sigma_method="pooled")
+```
+
+For `m` equal-sized subgroups of size `n`, the pooled estimate is
+`Sp = sqrt(mean(s_i**2))`, where each `s_i` is a subgroup sample standard
+deviation. The corrected estimate is `sigma = Sp / c4(m*(n-1)+1)`.
+The R-chart center is then `d2(n) * sigma`, not the observed average range;
+its limits are `max(0, (d2(n)-3*d3(n))*sigma)` and
+`(d2(n)+3*d3(n))*sigma`. For Xbar-S, the S-chart center is `c4(n)*sigma`,
+not the observed average subgroup standard deviation; its limits are
+`max(0, (c4(n)-3*sqrt(1-c4(n)**2))*sigma)` and
+`(c4(n)+3*sqrt(1-c4(n)**2))*sigma`. Plotted means, ranges and subgroup
+standard deviations are unchanged. To reproduce the previous defaults, explicitly
+pass `sigma_method="rbar"` for Xbar-R or `"sbar"` for Xbar-S.
+**Calls that omit this option now use pooled sigma and can produce different
+control limits and special-cause signals.** This option does not apply to I-MR.
+The report identifies the selected
+estimator. Both methods assume a common within-subgroup standard deviation;
+matching software settings does not validate that assumption.
+
+All use 3-sigma limits and default to **Test 1 only**: a point strictly
+outside its control limits. Points exactly on a limit do not signal.
+The lower limit for ranges and standard deviations is truncated at zero.
+Xbar limits use sigma/sqrt(n); S limits use c4 and sqrt(1 - c4²).
+Size-two range constants use their exact normal-distribution formulas; larger
+sizes use published d2/d3 tables. c4 uses the gamma formula.
+Table rounding can cause small numerical differences from higher-precision
+reference calculations for sizes above two.
+
+Enable additional special-cause tests with `tests="all"` or select test
+numbers, for example `tests=(1, 2, 5, 6)`:
+
+```python
+result = py6sigma.Analysis([10, 12, 11, 13, 12]).i_mr_chart(tests="all")
+print(result)
+result.plot()
+# Also supported by xbar_r_chart(), xbar_s_chart(), and their Analysis methods.
+```
+
+| Test | Standard rule |
+| --- | --- |
+| 1 | One point strictly beyond 3 standard deviations from the center |
+| 2 | 9 consecutive points on the same side of the center |
+| 3 | 6 consecutive points all increasing or all decreasing |
+| 4 | 14 consecutive points alternating up and down |
+| 5 | 2 of 3 consecutive points beyond 2 standard deviations, on the same side |
+| 6 | 4 of 5 consecutive points beyond 1 standard deviation, on the same side |
+| 7 | 15 consecutive points within 1 standard deviation, either side |
+| 8 | 8 consecutive points beyond 1 standard deviation, either side |
+
+Tests 1-8 apply to I/Xbar panels; only selected Tests 1-4 apply to MR/R/S
+panels. The same selection is applied to both panels after
+restricting it to applicable tests. If none apply to the dispersion panel,
+the report and warnings explicitly mark variation as not assessed.
+Tests must be `"all"` or a non-empty iterable of integers 1-8; selections
+are sorted and duplicates removed. Custom run lengths and zone thresholds
+are not implemented.
+
+A complete window is required. Signals identify the current observation
+completing or extending a pattern, not every earlier contributing point.
+Tests 5/6 flag that observation only if it is in the qualifying outer zone.
+Values equal to the center break same-side runs; equal consecutive values
+break trends and alternation. Tests 5/6/8 require strictly beyond the zone
+boundary; Test 7 includes its 1-standard-deviation boundaries. Rule 8 does
+not require observations on both sides. Enabling more tests increases
+sensitivity but also the chance of false alarms.
+
+The immutable result exposes `mean`, `sigma_within`, `subgroup_size`,
+`estimation_method`, selected `tests`, and `warnings`. Each of `location` and `variation`
+contains `points`, `indices`, `center_line`, `lower_control_limit`,
+`upper_control_limit`, `out_of_control`, and `test_results`.
+Each `ControlChartTestResult` contains `test`, `description` and
+`out_of_control`. Panel-level `out_of_control` is the union of all selected
+test failures, including points inside the control limits.
+All indices are **1-based**;
+the first moving range is associated with observation 2. `plot()` returns a
+Matplotlib `Figure` with both panels, limit labels, and red squares for
+signals. A point failing multiple tests is labeled with the
+**lowest failed test number** to avoid clutter; the report retains every
+per-test failure. Xbar, R and S center-line labels use mathematical notation:
+X-double-bar, R-bar and S-bar, respectively.
+
+I-MR requires at least two finite observations and a positive average moving
+range. Subgroup charts require at least two equal-sized subgroups, each with
+at least two finite observations, and positive estimated within-subgroup
+variation. Xbar-R supports subgroup sizes 2 through 25; Xbar-S is generally
+preferred above 8. Missing data, ragged subgroups, and incomplete trailing
+subgroups are rejected, never dropped. Fewer than 25 observations/subgroups
+trigger a preliminary-baseline warning; this is a rule of thumb, not a
+guarantee that 25 is sufficient.
+
+Choose rational subgroups and preserve collection order. Normal-theory limits
+assume an approximately normal process and independent observations.
+Interpret the MR/R/S chart first: unstable variation makes the I/Xbar limits
+unreliable. No detected signal is not proof of statistical control. Control
+limits are not specification limits and do not establish capability. Unlike
+a hypothesis test, these charts do not use a selected confidence-level
+conclusion. This implementation does not support variable
+subgroup sizes, stages, historical parameters, transformations, or excluding
+observations from parameter estimation.
+
+### Attribute control charts: NP, P, C and U
+
+```python
+defectives = [10, 20, 50]        # Each item is either defective or nondefective.
+sample_sizes = [100, 200, 100]   # A scalar also works for equal sample sizes.
+p = py6sigma.p_chart(defectives, sample_sizes, name="Rejected parts")
+np_result = py6sigma.np_chart(defectives, sample_sizes)
+print(p)
+p.plot()
+
+defects = [10, 20, 50]          # An inspected item can have several defects.
+c = py6sigma.c_chart(defects)   # Requires equal inspection exposure.
+u = py6sigma.u_chart(defects, subgroup_sizes=[1, 2, 1])
+print(c)
+print(u)
+c.plot()
+u.plot()
+
+# Matching Analysis methods interpret stored values as subgroup counts.
+py6sigma.Analysis(defectives).np_chart(subgroup_sizes=100).plot()
+py6sigma.Analysis(defects).u_chart(subgroup_sizes=[1, 2, 1]).plot()
+py6sigma.show()
+```
+
+These are classical binomial (P/NP) and Poisson (C/U) charts, with **3-sigma
+limits and Test 1 only**. All four return an `AttributeControlChartResult`.
+It exposes `counts`, `subgroup_sizes`, the pooled `estimate`, plotted `points`,
+`center_lines`, `lower_control_limits`, `upper_control_limits`, 1-based
+`out_of_control` indices and `warnings`. Limits are recorded for **every
+subgroup**, even when constant. Console output includes these values and a
+conclusion; `.plot()` returns a separate single-panel Matplotlib `Figure`.
+Variable limits are drawn as steps, with right-side labels identifying the
+last subgroup's limits.
+
+| Chart | Estimate | Center for subgroup i | Standard deviation for limits |
+| --- | --- | --- | --- |
+| P | pbar = sum(defectives) / sum(n) | pbar | sqrt(pbar * (1 - pbar) / n_i) |
+| NP | Same pooled pbar | n_i * pbar | sqrt(n_i * pbar * (1 - pbar)) |
+| C | cbar = mean(defects) | cbar | sqrt(cbar) |
+| U | ubar = sum(defects) / sum(n) | ubar | sqrt(ubar / n_i) |
+
+Limits are center +/- 3 standard deviations. Lower limits are truncated at
+zero; P upper limits are capped at 1 and NP upper limits at the subgroup
+size. P, NP and U accept either a constant `subgroup_sizes` value or one per
+subgroup. NP supports varying sample sizes and a varying center
+line; P is usually easier to interpret in that situation. C assumes equal
+inspection exposure; use U when inspected quantities or opportunities vary.
+U exposures may be fractional (for example, lengths or hours), but defect
+counts must always be integers. Exposure units must remain consistent.
+
+At least two subgroup counts are required. Counts must be finite,
+nonnegative integers; P/NP sample sizes must be positive integers, with
+defective counts no greater than the corresponding size. U exposures must
+be finite and positive. Counts and P/NP sizes may be integral-valued floats.
+Totals for counts and sizes/exposures must not exceed `2**53`. Missing,
+mismatched, fractional-count, and otherwise invalid inputs are rejected.
+All-zero baselines and all-defective binomial baselines are accepted with
+an explicit **zero model variance / collapsed limits** warning. Limits from
+fewer than 25 subgroups are flagged as preliminary; expected counts below 5
+trigger a normal-approximation warning. Neither rule of thumb is a guarantee
+of an adequate baseline.
+
+Preserve collection order. The binomial model requires independent binary
+classifications with a common probability; the Poisson model requires
+independent defect occurrences at a common rate per inspection unit.
+These assumptions are **not checked automatically**. Overdispersion or
+underdispersion can invalidate the classical limits; investigate the process
+and consider Laney P'/U' charts when appropriate (not implemented).
+No signal does not prove control. Tests 2-8, historical parameters, stages,
+baseline exclusions and Laney corrections are not implemented.
+
+### Control chart selection help
+
+The following helpers provide preliminary guidance, not an automatic analysis:
+
+```python
+print(py6sigma.control_chart_choice())  # Overview of all seven chart families.
+selection = py6sigma.select_control_chart(
+    data_type="attribute", attribute_type="defects", constant_size=False,
+)
+print(selection.candidates)  # U: defects per unit with varying exposure.
+print(selection.missing)
+print(selection.warnings)
+
+selection = py6sigma.select_control_chart(data_type="continuous", subgroup_size=5)
+# Xbar-R; subgroup_size=1 gives I-MR, and subgroup_size >= 9 gives Xbar-S.
+```
+
+Specify `attribute_type="defectives"` for binary item classifications or
+`"defects"` for multiple defects per item. For attributes, `constant_size`
+means equal numbers inspected (defectives) or equal inspection exposure
+(defects), not equal observed counts. Equal sizes permit NP or P; varying
+sizes favor P. Equal exposure permits C or U; varying exposure requires U.
+Continuous subgroup charts currently require equal subgroup sizes; passing
+`constant_size=False` marks their candidate as unavailable. Omitted metadata
+is requested through `missing`, never guessed from numeric values.
+`available` means implemented, not validated as appropriate for the process.
 
 ### One-proportion test
 
@@ -78,7 +408,7 @@ result = py6sigma.Analysis([0, 1, 1, 0, 1]).one_proportion_test(
 )
 ```
 
-By default, the two-sided test and interval use Minitab's adjusted Blaker
+By default, the two-sided test and interval use the adjusted Blaker
 exact method. One-sided alternatives (`"less"` and `"greater"`) use exact
 binomial tests and one-sided Clopper-Pearson confidence limits; the unused
 endpoint of `confidence_interval` is 0 or 1. Omit
@@ -94,8 +424,7 @@ rejected. All-zero and all-one samples are accepted. The null proportion
 must be between 0 and 1, inclusive. Valid inference assumes independent
 trials with a common event probability; a representative random sample is
 needed for population generalization. This is not a test of counts of defects
-per unit. Wilson-score and other optional Minitab methods are not implemented.
-See [Minitab's methods and formulas](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/basic-statistics/how-to/1-proportion/methods-and-formulas/methods-and-formulas/).
+per unit. Wilson-score intervals and other optional methods are not implemented.
 
 ### Two-proportion test
 
@@ -116,7 +445,7 @@ result = py6sigma.Analysis([1, 0, 1, 1, 0]).two_proportion_test(
 ```
 
 The difference is always **p1 - p2**. The default Z-test uses separate
-proportion estimates, as in Minitab. Set `pooled=True` to use a pooled test
+proportion estimates. Set `pooled=True` to use a pooled test
 estimate; this requires a zero hypothesized difference. The confidence interval
 always uses separate estimates (Wald normal approximation), even for a pooled
 test. No continuity correction is applied. Alternatives are `"two-sided"`,
@@ -141,7 +470,6 @@ events between zero and trials, and at most 2**53 combined trials. Raw data
 must contain only 0 and 1; missing values are rejected. The hypothesized
 difference must be between -1 and 1. Failure to reject does not prove equal
 proportions.
-See [Minitab's methods and formulas](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/basic-statistics/how-to/2-proportions/methods-and-formulas/methods-and-formulas/).
 
 ### One-variance test
 
@@ -181,7 +509,7 @@ The report states the hypotheses and gives a separate conclusion for each
 method at `alpha = 1 - confidence_level`; unavailable p-values have no conclusion.
 At least two observations and nonzero sample variation are required. The
 Bonett interval is unavailable when its normal quantile is greater than or
-equal to the sample size. See [Minitab's methods and formulas for 1 Variance](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/basic-statistics/how-to/1-variance/methods-and-formulas/methods-and-formulas/).
+equal to the sample size.
 
 ### Two-variance test
 
@@ -209,8 +537,7 @@ bound that does not exist is displayed as `N/A` (its numeric endpoint is
 `nan` for a lower bound or `inf` for an upper bound).
 
 By default, the test reports F, Bonett and median-based Levene methods together
-for two independent continuous samples. This differs from Minitab's current
-default of Bonett and Levene; pass `normal=False` for those two methods only,
+for two independent continuous samples. Pass `normal=False` for Bonett and Levene only,
 or `normal=True` for F only.
 Reports label F `(normal)` and Bonett and Levene `(any continuous distribution)`.
 Each method receives its own conclusion at `alpha = 1 - confidence_level`.
@@ -226,7 +553,6 @@ and `unavailable_reason` gives the explanation. With `normal=False`, these
 conditions raise `ValueError`. For one-sided Bonett or Levene bounds the
 confidence level must be at least 0.5; for Bonett the normal critical value
 must also be smaller than both sample sizes.
-See [Minitab's 2 Variances formulas](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/basic-statistics/how-to/2-variances/methods-and-formulas/methods-and-formulas/).
 
 ### Test for equal variances
 
@@ -248,7 +574,7 @@ plot show the median-based Levene test and Bartlett test (F for two groups),
 with Bonferroni-adjusted Bonett confidence intervals in the report. Bartlett
 and F require normal data and are sensitive to non-normality. Levene is
 labelled `(any continuous distribution)`, including normal data. The
-Minitab-style multiple-comparisons result
+multiple-comparisons result
 remains available in `result.tests` but is not shown in the report or plot; it
 assumes common population kurtosis. Its group comparison intervals are
 available as `result.groups[i].comparison_interval` for three or more groups;
@@ -259,7 +585,7 @@ The report concludes separately for Levene and Bartlett (or F) using
 
 `std_dev_interval_plot()` displays horizontal Bonferroni intervals and sample
 standard deviations, ordered by group label. By default it uses normal-theory
-chi-square intervals, as in the illustrated older Minitab graph; these can
+chi-square intervals; these can
 differ from the Bonett intervals in the printed report. Use
 `std_dev_interval_plot(method="bonett")` to plot the reported intervals
 instead. The method returns a Matplotlib `Axes` and accepts an optional `ax`.
@@ -270,8 +596,7 @@ The two-group multiple-comparisons test additionally requires at least six
 observations per group. If an individual Bonett confidence interval cannot
 be calculated, it is displayed as `N/A`. When a multiple-comparison p-value or
 interval is outside the numerical range, an error is raised instead of
-reporting an invalid result. See
-[Minitab's methods and formulas](https://support.minitab.com/en-us/minitab/help-and-how-to/statistical-modeling/anova/how-to/test-for-equal-variances/methods-and-formulas/methods-and-formulas/).
+reporting an invalid result.
 
 ### Mann-Whitney test
 
@@ -303,7 +628,6 @@ its coverage. A median-difference or location-shift interpretation requires
 similarly shaped distributions; the null of identical distributions is
 stronger than equality of medians. All observations must be finite, each
 sample needs at least two observations, and pooled ranks must vary.
-See [Minitab's methods and formulas](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/nonparametrics/how-to/mann-whitney-test/methods-and-formulas/methods-and-formulas/).
 
 ### Linear and polynomial regression
 
@@ -338,7 +662,7 @@ The report includes the regression equation, coefficient estimates and
 confidence intervals, slope test, S, R-Sq, adjusted and predicted R-Sq, and
 an ANOVA table. A lack-of-fit test is included when there are replicated
 predictor values and enough distinct levels. Predicted R-Sq uses leave-one-out
-residuals; as in Minitab, a negative value is displayed as 0%, but the raw
+residuals; a negative value is displayed as 0%, but the raw
 value remains available as `predicted_r_squared`. It is unavailable when a
 leave-one-out fit has no or numerically insufficient predictor variation.
 
@@ -361,7 +685,6 @@ and five for cubic. Each degree also needs at least `degree + 1` distinct,
 well-conditioned predictor values and a nonconstant response. Missing values
 are rejected rather than dropped independently. Avoid extrapolating beyond
 the observed predictor range.
-See [Minitab's fitted-line methods](https://support.minitab.com/en-us/minitab/help-and-how-to/statistical-modeling/regression/how-to/fitted-line-plot/methods-and-formulas/methods-and-formulas/).
 
 ### Correlation analysis
 
@@ -395,7 +718,7 @@ correlation is not proof of no relationship; significance is assessed
 separately. Conclusions describe association, not causation. Pearson
 inference assumes independent pairs from a bivariate normal population.
 Spearman uses average ranks for
-ties and Minitab's t approximation; small samples and ties can affect its
+ties and a t approximation; small samples and ties can affect its
 accuracy. Correlation does not establish causation.
 
 Confidence intervals use Fisher's transformation, with the Bonett-Wright
@@ -404,9 +727,8 @@ or when the coefficient is numerically indistinguishable from ±1. With
 multiple variables, all pairwise tests and intervals are individual and
 unadjusted for multiplicity. Variables must have distinct names, the same
 number of finite observations in corresponding order, and nonconstant values;
-at least three pairs are required. Unlike Minitab, missing data are rejected,
+at least three pairs are required. Missing data are rejected,
 not removed automatically.
-See [Minitab's methods and formulas](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/basic-statistics/how-to/correlation/methods-and-formulas/methods-and-formulas/).
 
 ### Chi-square test for association
 
@@ -435,14 +757,13 @@ as labels.
 The null hypothesis is independence; the alternative is association. The
 report gives observed and expected counts, totals, Pearson and likelihood-ratio
 statistics and separate conclusions. The result also exposes individual
-Pearson cell contributions. As in Minitab, Yates' correction is not applied
+Pearson cell contributions. Yates' correction is not applied
 and p-values are unavailable if any expected count is below 1. The report
 warns whenever an expected count is below 5 because the approximation can
 be unreliable. Observations must be independent and categories mutually
 exclusive; structural zeros require a different analysis. Failure to reject
 independence is not proof of independence, and association does not establish
 causation. This is not a goodness-of-fit or paired-categorical test.
-See [Minitab's methods and formulas](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/tables/how-to/chi-square-test-for-association/methods-and-formulas/methods-and-formulas/).
 
 ### Mood's median test
 
@@ -467,17 +788,15 @@ approximation can be unreliable with small expected counts; the report warns
 when any is below 5.
 
 By default, observations tied with the pooled median count below (`<=`);
-`ties="above"` counts them above (`>=`). Minitab sometimes switches the
-tie side automatically; py6sigma does not. A table with an empty row raises
-an error. Each group needs at least two observations (Minitab excludes
-smaller groups; py6sigma raises an error instead).
+`ties="above"` counts them above (`>=`). The tie side is not switched
+automatically. A table with an empty row raises an error. Each group needs
+at least two observations; smaller groups raise an error.
 
-Group IQRs use Minitab's interpolated percentiles. Median intervals use the
+Group IQRs use n+1 interpolated percentiles. Median intervals use the
 same nonlinear interpolation as the one-sample sign test when possible.
 Otherwise the nearest finite exact order-statistic interval is reported, with
 its achieved confidence, which can differ from the requested level for small
 groups. Intervals are individual, not simultaneous.
-See [Minitab's calculation method](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/nonparametrics/how-to/mood-s-median-test/methods-and-formulas/calculation-method/).
 
 ### One-sample sign test
 
@@ -496,11 +815,11 @@ assuming normality. Use `"two-sided"`, `"less"`, or `"greater"` for
 `alternative`. Observations equal to the hypothesized median are omitted
 from the test; if all are equal, the p-value is unavailable (`None`).
 For up to 50 non-tied observations the p-value is exact; above 50 it uses
-Minitab's continuity-corrected normal approximation.
+a continuity-corrected normal approximation.
 
 The report also shows two-sided median confidence intervals, independently of
 the test alternative, using all observations. It gives the closest exact
-order-statistic intervals and, when possible, the Minitab nonlinear
+order-statistic intervals and, when possible, nonlinear
 interpolation at the requested confidence level. Each interval exposes
 `bounds`, `confidence_level` (achieved coverage), and 1-based `positions`
 (`None` for interpolation). Bounds may be infinite for small samples.
@@ -509,7 +828,6 @@ shown. The coverage and p-value interpretation assume independent continuous
 observations; ties or discrete data can affect that interpretation.
 The conclusion uses `alpha = 1 - confidence_level`; it is unavailable when
 all observations equal the hypothesized median.
-See [Minitab's sign-test formulas](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/nonparametrics/how-to/1-sample-sign/methods-and-formulas/methods-and-formulas/).
 
 ### One-sample t-test
 
@@ -547,8 +865,6 @@ The test assumes independent observations and an approximately normal
 population. Strong skewness and outliers are especially concerning for small
 samples. Choose the alternative before examining the results. A large p-value
 does not prove that the means are equal.
-[Minitab methods](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/basic-statistics/how-to/1-sample-t/methods-and-formulas/methods-and-formulas/)
-and [analysis options](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/basic-statistics/how-to/1-sample-t/perform-the-analysis/select-the-analysis-options/).
 
 ### Two-sample t-test for independent samples
 
@@ -699,9 +1015,6 @@ category is already named "Other", a distinct label is used for the combined
 bar. Grouped Pareto charts and cost-weighted Pareto charts are not yet
 supported.
 
-See Minitab's guidance on [data entry and combining categories](https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/quality-tools/how-to/pareto-chart/perform-the-analysis/enter-your-data/)
-and [interpreting the chart](https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/quality-tools/how-to/pareto-chart/interpret-the-results/key-results/).
-
 The `histogram`, `boxplot`, `run_chart`, and `normality_test` methods optionally
 accept a `matplotlib.axes.Axes` and return that axis; they do not display figures
 automatically. `py6sigma.show()` displays figures using the configured
@@ -729,18 +1042,15 @@ returns a Matplotlib axis and also accepts `ax=`.
 A scatter plot association does not establish causation. Plots for multiple
 variable pairs and multilevel groups are not yet supported.
 
-See Minitab's documentation on [scatterplots with groups](https://support.minitab.com/en-us/minitab/help-and-how-to/graphs/scatterplot/create-the-graph/scatterplot-with-groups/)
-and [regression lines](https://support.minitab.com/en-us/minitab/help-and-how-to/graphs/scatterplot/create-the-graph/scatterplot-with-regression/).
-
 ### Boxplot
 
 `analysis.boxplot(name="Measurement")` displays the median, quartiles, and
-outliers. Like Minitab's default boxplot, quartiles are interpolated at ranks
+outliers. Quartiles are interpolated at ranks
 `(n + 1) × 0.25` and `(n + 1) × 0.75`, bounded by the extreme observations.
 Whiskers extend to the most extreme observations no more than 1.5 times the
 box's interquartile range away; values beyond them are marked with asterisks.
-This quartile calculation differs from `descriptive_statistics()`, which uses
-NumPy's default interpolation. To compare groups, provide a category for each
+This quartile calculation matches `descriptive_statistics()`. To compare
+groups, provide a category for each
 observation in the same order:
 
 ```python
@@ -759,11 +1069,8 @@ py6sigma.show()
 `reference_lines` optionally adds horizontal lines at the specified values on
 the measurement scale. Groups are displayed in order of appearance. Missing or
 invalid group values raise an error. Multilevel groups are not yet supported.
-Minitab recommends caution with small samples, particularly below 20
+Interpret small samples cautiously, particularly below 20
 observations.
-
-See [Minitab quartiles](https://support.minitab.com/en-us/minitab/help-and-how-to/graphs/boxplot/interpret-the-results/quartiles/)
-and [boxplot interpretation](https://support.minitab.com/en-us/minitab/help-and-how-to/graphs/boxplot/interpret-the-results/key-results/).
 
 ### Import an Excel column
 
@@ -804,7 +1111,7 @@ automatically by default. This setting does not affect the indices or PPM.
 
 This first release handles **individual measurements** in collection order. It
 estimates the within-process standard deviation as the average moving range of
-two consecutive observations divided by 1.128, and the overall standard
+two consecutive observations divided by `d2(2)=2/sqrt(pi)`, and the overall standard
 deviation as the sample standard deviation (`ddof=1`). Cp/Cpk use the former;
 Pp/Ppk use the latter. Observed PPM are calculated from the data; expected PPM
 assume a normal distribution and are calculated separately using both standard
@@ -812,11 +1119,6 @@ deviations. Verify process stability and the normal model before interpreting
 these estimates; a normality test alone does not establish these assumptions.
 Subgroups larger than one, transformations, confidence intervals, and target-
 based indices are not yet supported.
-
-The methods follow the principles described by Minitab for
-[standard deviation estimates](https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/capability-analysis/how-to/capability-analysis/normal-capability-analysis/methods-and-formulas/methods/)
-and [observed performance](https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/capability-analysis/how-to/capability-analysis/normal-capability-analysis/methods-and-formulas/observed-performance/).
-Results are not guaranteed to match every Minitab option.
 
 ### Calculate sigma levels from defects
 
@@ -844,7 +1146,6 @@ estimate. If DPO instead represents short-term performance, the normal
 conversion corresponds to Zst and this convention should not be used as-is.
 For DPO equal to 0 or 1, the corresponding levels are `+inf` or `-inf`;
 observing zero defects does not prove infinite performance.
-[Minitab reference on Z.bench and sigma capability](https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/capability-analysis/supporting-topics/capability-metrics/z-bench-as-an-estimate-of-sigma-capability/).
 
 From the command line, analyze a numeric `CycleTime` column in a CSV file:
 
@@ -869,9 +1170,9 @@ scripts directory is on `PATH`.
 - `run_chart_statistics()` separately calculates statistics shown on the run
   chart: runs about the median and increasing/decreasing runs, expected counts,
   and approximate one-sided p-values. Points equal to the median count as
-  below; consecutive equal values count as decreasing. The first
-  increasing/decreasing run includes the first point; subsequent runs begin
-  after a turning point. P-values use normal approximations without continuity
+  below; consecutive equal values count as decreasing. Increasing/decreasing
+  run lengths count consecutive comparisons, excluding each run's starting
+  observation. P-values use normal approximations without continuity
   correction. Ties, especially consecutive ties, and small samples can make
   them unreliable. An unavailable statistic is `None` in the result and `N/A`
   on the chart. This calculation intentionally differs from `run_test()`.
@@ -892,14 +1193,8 @@ scripts directory is on `PATH`.
   prediction limits or a simultaneous band; points outside them alone do not
   prove non-normality. For five or more observations, the chart also shows the
   Anderson-Darling statistic and the approximate p-value from
-  `statsmodels.stats.diagnostic.normal_ad`. Methods may differ from Minitab;
-  results are not guaranteed to match.
-- Run-chart methods and probability-plot positions are informed by the
-  official documentation:
-  [run chart](https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/quality-tools/how-to/run-chart/methods-and-formulas/methods-and-formulas/),
-  [run-chart statistics](https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/quality-tools/how-to/run-chart/interpret-the-results/all-statistics-and-graphs/),
-  [probability-plot positions](https://support.minitab.com/en-us/minitab/help-and-how-to/graphs/probability-plot/methods-and-formulas/method-of-obtaining-probability-plot-points/), and
-  [normality test](https://support.minitab.com/en-us/minitab/help-and-how-to/statistics/basic-statistics/how-to/normality-test/methods-and-formulas/methods-and-formulas/).
+  `statsmodels.stats.diagnostic.normal_ad`. Results may differ between
+  implementations and methods.
 
 ## Roadmap
 

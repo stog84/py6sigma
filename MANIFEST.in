@@ -1,4 +1,6 @@
 prune examples
 prune docs
+prune benchmarks
 include README_AI.md
+include tools/check_distribution.py
 global-exclude *.xlsx *.xls *.jpg *.jpeg *.png

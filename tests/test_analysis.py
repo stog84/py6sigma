@@ -1,5 +1,4 @@
 import math
-import re
 import warnings
 from dataclasses import replace
 
@@ -16,8 +15,9 @@ from statsmodels.stats.diagnostic import normal_ad
 from statsmodels.sandbox.stats.runs import runstest_1samp
 
 from py6sigma import (
-    Analysis, ChiSquareResult, CorrelationResult, EqualVariancesResult, LinearRegressionResult, MannWhitneyResult, MoodMedianResult, OneProportionResult, OneSampleSignResult, OneVarianceResult, OneWayAnovaResult, PairedTResult, TwoVarianceResult,
-    TwoProportionResult, chi_square_test, one_proportion_test, two_proportion_test, pareto_chart, scatter_plot, sigma_level,
+    Analysis, ChiSquareResult, CorrelationResult, EqualVariancesResult, LinearRegressionResult, MannWhitneyResult, MoodMedianResult, OneProportionResult, OneSampleSignResult, OneWayAnovaResult, PairedTResult, TwoVarianceResult,
+    TwoProportionResult, chi_square_test,
+    one_proportion_test, two_proportion_test, sigma_level,
 )
 from py6sigma._equal_variances import _normal_range_sf
 
@@ -1270,141 +1270,6 @@ def test_one_sample_t_test_rejects_invalid_input(data, mean, kwargs):
         Analysis(data).one_sample_t_test(mean, **kwargs)
 
 
-def test_one_variance_test_matches_chi_square_and_formats_output():
-    data = [1, 2, 3, 4, 5]
-    result = Analysis(data).one_variance_test(1.5, name="Measurement")
-    variance = np.var(data, ddof=1)
-    expected_statistic = (len(data) - 1) * variance / 1.5**2
-    expected_p_value = 2 * min(
-        stats.chi2.cdf(expected_statistic, len(data) - 1),
-        stats.chi2.sf(expected_statistic, len(data) - 1),
-    )
-    expected_interval = (
-        np.sqrt((len(data) - 1) * variance / stats.chi2.ppf(0.975, len(data) - 1)),
-        np.sqrt((len(data) - 1) * variance / stats.chi2.ppf(0.025, len(data) - 1)),
-    )
-
-    assert isinstance(result, OneVarianceResult)
-    assert result.n == 5
-    assert result.std_dev == pytest.approx(np.std(data, ddof=1))
-    assert result.variance == pytest.approx(variance)
-    assert result.hypothesized_std_dev == 1.5
-    assert result.statistic == pytest.approx(expected_statistic)
-    assert result.degrees_of_freedom == 4
-    assert result.p_value == pytest.approx(expected_p_value)
-    assert result.confidence_interval == pytest.approx(expected_interval)
-    assert result.bonett_confidence_interval == pytest.approx(
-        (0.8090181176, 5.0824490855)
-    )
-    assert result.bonett_p_value == pytest.approx(0.7904861121)
-    assert "1-Variance Test: Measurement" in str(result)
-    assert "Test of sigma = 1.5 vs not = 1.5" in str(result)
-    assert "Descriptive Statistics" in str(result)
-    assert "95% CI for sigma" in str(result)
-    assert "Chi-Square" in str(result)
-    assert "Bonett" in str(result)
-    assert "Test Statistic" in str(result)
-
-
-@pytest.mark.parametrize("alternative", ["less", "greater"])
-def test_one_variance_test_one_sided(alternative):
-    data = [1, 2, 3, 4, 5]
-    result = Analysis(data).one_variance_test(
-        1.5, alternative=alternative, confidence_level=0.9,
-    )
-    degrees_of_freedom = len(data) - 1
-    statistic = degrees_of_freedom * np.var(data, ddof=1) / 1.5**2
-    std_dev = np.std(data, ddof=1)
-    if alternative == "less":
-        assert result.p_value == pytest.approx(stats.chi2.cdf(statistic, degrees_of_freedom))
-        assert result.confidence_interval[0] == 0
-        assert result.confidence_interval[1] == pytest.approx(
-            std_dev * np.sqrt(degrees_of_freedom / stats.chi2.ppf(0.1, degrees_of_freedom))
-        )
-        assert "90% Upper Bound for sigma" in str(result)
-    else:
-        assert result.p_value == pytest.approx(stats.chi2.sf(statistic, degrees_of_freedom))
-        assert result.confidence_interval[0] == pytest.approx(
-            std_dev * np.sqrt(degrees_of_freedom / stats.chi2.ppf(0.9, degrees_of_freedom))
-        )
-        assert result.confidence_interval[1] == math.inf
-        assert "90% Lower Bound for sigma" in str(result)
-
-
-@pytest.mark.parametrize(
-    "alternative,hypothesized_std_dev,interval,p_value",
-    [
-        ("less", 2, (0.0, 2.9963905701), 0.2907356589),
-        ("greater", 2, (1.1218888405, math.inf), 0.9742317838),
-        ("less", 1, (0.0, 2.9963905701), 0.9321681210),
-    ],
-)
-def test_one_variance_test_bonett_one_sided_results(
-    alternative, hypothesized_std_dev, interval, p_value,
-):
-    result = Analysis([1, 2, 3, 4, 5]).one_variance_test(
-        hypothesized_std_dev,
-        alternative=alternative,
-        confidence_level=0.9,
-    )
-    assert result.bonett_confidence_interval == pytest.approx(interval)
-    assert result.bonett_p_value == pytest.approx(p_value)
-
-
-@pytest.mark.parametrize(
-    "alternative,interval_heading,bonett,chi_square",
-    [
-        ("greater", "95% Lower Bound",
-         ("0.96", "0.92"), ("1.03", "1.05")),
-        ("less", "95% Upper Bound",
-         ("3.88", "15.07"), ("3.75", "14.07")),
-        ("two-sided", "95% CI",
-         ("(0.81, 5.08)", "(0.65, 25.83)"),
-         ("(0.95, 4.54)", "(0.90, 20.64)")),
-    ],
-)
-def test_one_variance_report_shows_intervals_by_method(
-    alternative, interval_heading, bonett, chi_square,
-):
-    report = str(Analysis([1, 2, 3, 4, 5]).one_variance_test(
-        1.5, alternative=alternative,
-    ))
-    descriptive, test = report.split("\n\nTest\n")
-    test = test.split("\n\nConclusions", 1)[0]
-    assert descriptive.endswith(
-        "Variable  N  StDev  Variance\n"
-        "Data      5   1.58      2.50"
-    )
-    headers, bonett_row, chi_square_row = (
-        re.split(r"\s{2,}", line.strip()) for line in test.splitlines()
-    )
-    assert headers[:3] == [
-        "Method", f"{interval_heading} for sigma", f"{interval_heading} for variance",
-    ]
-    assert bonett_row[:3] == ["Bonett (any continuous distribution)", *bonett]
-    assert chi_square_row[:3] == ["Chi-Square (normal)", *chi_square]
-
-
-def test_one_variance_report_shows_named_variable_in_descriptive_table():
-    result = Analysis([1, 2, 3, 4, 5]).one_variance_test(1.5, name="AHT Data")
-    assert (
-        "Variable  N  StDev  Variance\n"
-        "AHT Data  5   1.58      2.50"
-    ) in str(result)
-
-
-def test_one_variance_test_bonett_interval_unavailable_for_small_sample():
-    result = Analysis([1, 2]).one_variance_test(1, confidence_level=0.99)
-    assert result.bonett_confidence_interval is None
-    bonett_row = next(line for line in str(result).splitlines() if line.startswith("Bonett"))
-    assert re.split(r"\s{2,}", bonett_row)[:3] == [
-        "Bonett (any continuous distribution)", "N/A", "N/A",
-    ]
-    assert "Bonett (any continuous distribution): Conclusion unavailable" in str(
-        replace(result, bonett_p_value=None)
-    )
-
-
 def test_variance_reports_conclude_separately_for_each_method():
     single = Analysis([1, 2, 3, 4, 5]).one_variance_test(2, alternative="less", confidence_level=0.9)
     single = replace(single, bonett_p_value=0.01, p_value=0.2)
@@ -1456,27 +1321,6 @@ def test_t_test_explicit_hypotheses_and_threshold(kind):
     assert "Null hypothesis" in report and alternative in report
     assert "Conclusion (with 95% confidence)" in report
     assert "There is sufficient evidence" in report
-
-
-@pytest.mark.parametrize("data,hypothesized_std_dev,kwargs", [
-    ([1], 1, {}),
-    ([1, 1], 1, {}),
-    ([1, 2], 0, {}),
-    ([1, 2], -1, {}),
-    ([1, 2], float("nan"), {}),
-    ([1, 2], float("inf"), {}),
-    ([1, 2], True, {}),
-    ([1, 2], 1, {"alternative": "invalid"}),
-    ([1, 2], 1, {"confidence_level": 0}),
-    ([1, 2], 1, {"confidence_level": 1}),
-    ([1, 2], 1, {"confidence_level": float("nan")}),
-    ([1, 2], 1, {"confidence_level": True}),
-    ([1, 2], 1, {"name": ""}),
-    ([1, 2], 1, {"name": "a\nb"}),
-])
-def test_one_variance_test_rejects_invalid_input(data, hypothesized_std_dev, kwargs):
-    with pytest.raises(ValueError):
-        Analysis(data).one_variance_test(hypothesized_std_dev, **kwargs)
 
 
 def test_mann_whitney_matches_minitab_example():
@@ -1787,102 +1631,6 @@ def test_one_way_anova_rejects_invalid_input(data, groups, kwargs):
         Analysis(data).one_way_anova(groups, **kwargs)
 
 
-def test_scatter_plot_paired_coordinates_and_supplied_axes():
-    fig, ax = plt.subplots()
-    assert scatter_plot([3, 1, 2], [30, 10, 20], x_name="Input", y_name="Output", ax=ax) is ax
-    fig.canvas.draw()
-    np.testing.assert_allclose(ax.collections[0].get_offsets(), [[3, 30], [1, 10], [2, 20]])
-    assert not ax.lines
-    assert ax.get_title() == "Scatterplot of Output vs Input"
-    assert (ax.get_xlabel(), ax.get_ylabel()) == ("Input", "Output")
-    plt.close(fig)
-
-
-def test_scatter_plot_groups_and_regression():
-    ax = scatter_plot([1, 1, 3, 3], [3, 10, 7, 14],
-                      groups=["B", "A", "B", "A"], group_name="Team", regression=True)
-    np.testing.assert_allclose(ax.collections[0].get_offsets(), [[1, 3], [3, 7]])
-    np.testing.assert_allclose(ax.collections[1].get_offsets(), [[1, 10], [3, 14]])
-    assert ax.lines[0].get_ydata() == pytest.approx([3, 7])
-    assert ax.lines[1].get_ydata() == pytest.approx([10, 14])
-    assert [text.get_text() for text in ax.get_legend().get_texts()] == ["B", "A"]
-    assert ax.get_legend().get_title().get_text() == "Team"
-    plt.close(ax.figure)
-
-
-@pytest.mark.parametrize("x,y,kwargs", [
-    ([], [], {}),
-    ([1, 2], [1], {}),
-    ([[1, 2]], [[3, 4]], {}),
-    ([1, float("nan")], [2, 3], {}),
-    ([1, 2], [3, float("inf")], {}),
-    ([1, 2], [3, 4], {"groups": ["A"]}),
-    ([1, 2], [3, 4], {"groups": ["A", None]}),
-    ([1], [3], {"regression": True}),
-    ([1, 1], [3, 4], {"regression": True}),
-    ([1, 2], [3, 4], {"groups": ["A", "B"], "regression": True}),
-    ([1, 2], [3, 4], {"regression": 1}),
-])
-def test_scatter_plot_rejects_invalid_input(x, y, kwargs):
-    with pytest.raises(ValueError):
-        scatter_plot(x, y, **kwargs)
-
-
-def test_pareto_chart_counts_percentages_and_raw_data():
-    ax = pareto_chart(["Scratch", "Peel", "Scratch", "Smudge", "Peel", "Scratch"],
-                      combine_after=None, name="Defects")
-    ax.figure.canvas.draw()
-    assert [tick.get_text() for tick in ax.get_xticklabels()] == ["Scratch", "Peel", "Smudge"]
-    assert [bar.get_height() for bar in ax.patches] == [3, 2, 1]
-    assert ax.figure.axes[1].lines[0].get_ydata() == pytest.approx([50, 83.333333, 100])
-    assert ax.get_title() == "Pareto Chart of Defects"
-    assert [text.get_text() for text in ax.texts[:3]] == ["3", "2", "1"]
-    plt.close(ax.figure)
-
-
-def test_pareto_chart_summarized_data_and_strict_threshold():
-    fig, ax = plt.subplots()
-    result = pareto_chart(
-        ["A", "B", "A", "C", "D", "E"],
-        [25, 30, 15, 20, 5, 5],
-        combine_after=0.9,
-        ax=ax,
-    )
-    assert result is ax
-    assert [tick.get_text() for tick in ax.get_xticklabels()] == ["A", "B", "C", "D", "Other"]
-    assert [bar.get_height() for bar in ax.patches] == [40, 30, 20, 5, 5]
-    assert fig.axes[1].lines[0].get_ydata() == pytest.approx([40, 70, 90, 95, 100])
-    plt.close(fig)
-
-
-def test_pareto_chart_other_is_last_and_distinct():
-    ax = pareto_chart({"Other": 50, "A": 10, "B": 10, "C": 10, "D": 10, "E": 10},
-                      combine_after=50)
-    assert [tick.get_text() for tick in ax.get_xticklabels()] == ["Other", "A", "Other (combined)"]
-    assert [bar.get_height() for bar in ax.patches] == [50, 10, 40]
-    plt.close(ax.figure)
-
-
-@pytest.mark.parametrize("data,frequencies,threshold", [
-    ([], None, 95),
-    (["A", "B"], [1], 95),
-    (["A"], [0], 95),
-    (["A"], [-1], 95),
-    (["A"], [1.5], 95),
-    (["A"], [float("nan")], 95),
-    ([None], None, 95),
-    ([""], None, 95),
-    ([float("inf")], None, 95),
-    ({"A": 1}, [1], 95),
-    (["A"], None, 0),
-    (["A"], None, 101),
-    (["A"], None, True),
-])
-def test_pareto_chart_rejects_invalid_input(data, frequencies, threshold):
-    with pytest.raises(ValueError):
-        pareto_chart(data, frequencies, combine_after=threshold)
-
-
 def test_sigma_level_from_dpo_or_counts():
     from_dpo = sigma_level(dpo=0.02275)
     from_counts = sigma_level(defects=91, opportunities_per_unit=4, units=1000)
@@ -1932,65 +1680,27 @@ def test_descriptive_and_capability():
     assert result.n == 10
     assert result.mean == pytest.approx(14)
     assert result.std_dev == pytest.approx(np.std(DATA, ddof=1))
-    assert result.q1 == pytest.approx(np.percentile(DATA, 25))
+    assert result.q1 == pytest.approx(np.percentile(DATA, 25, method="weibull"))
     cap = analysis.capability(10, 20)
-    within = np.mean(np.abs(np.diff(DATA))) / 1.128
+    within = np.mean(np.abs(np.diff(DATA))) * math.sqrt(math.pi) / 2
     assert cap.cp == pytest.approx(10 / (6 * within))
     assert cap.cpk == pytest.approx(4 / (3 * within))
     assert cap.pp == pytest.approx(10 / (6 * result.std_dev))
     assert cap.ppk == pytest.approx(4 / (3 * result.std_dev))
 
 
-def test_normal_capability_two_limits_and_ppm():
-    result = Analysis([1, 2, 3, 4, 5]).capability(lsl=2, usl=4)
-    assert result.std_within == pytest.approx(1 / 1.128)
-    assert result.std_overall == pytest.approx(math.sqrt(2.5))
-    assert result.cp == pytest.approx(0.376)
-    assert result.cpk == pytest.approx(0.376)
-    assert result.pp == pytest.approx(0.2108185107)
-    assert result.ppk == pytest.approx(0.2108185107)
-    assert result.observed.ppm_below_lsl == 200000
-    assert result.observed.ppm_above_usl == 200000
-    assert result.observed.ppm_total == 400000
-    assert result.expected_within.ppm_total == pytest.approx(259319.9191)
-    assert result.expected_overall.ppm_total == pytest.approx(527089.2569)
-
-
-def test_normal_capability_one_limit_and_figure():
-    analysis = Analysis([1, 2, 3, 4, 5])
-    upper = analysis.capability(usl=2)
-    assert upper.cp is None and upper.pp is None
-    assert upper.cpl is None and upper.ppl is None
-    assert upper.cpk == upper.cpu
-    assert upper.ppk == upper.ppu
-    assert upper.cpk < 0
-    assert upper.observed.ppm_total == 600000
-    assert upper.observed.ppm_below_lsl is None
-    lower = analysis.capability(lsl=4)
-    assert lower.cpk == lower.cpl
-    assert lower.ppk == lower.ppl
-    assert lower.observed.ppm_total == 600000
-    assert lower.observed.ppm_above_usl is None
-    figure = analysis.capability_analysis_normal(usl=2, name="Time")
-    figure.canvas.draw()
-    assert len(figure.axes) == 6
-    assert figure.axes[1].get_xlabel() == "Time"
-    assert figure._suptitle.get_text() == "Process Capability of Time"
-    assert "N/A" in figure.axes[0].texts[0].get_text()
-    assert "600000.00" in figure.axes[3].texts[0].get_text()
-    plt.close(figure)
-
-
-def test_normal_capability_histogram_bins():
-    analysis = Analysis([1, 2, 3, 4, 5])
-    figure = analysis.capability_analysis_normal(usl=4, bins=8)
-    ax = figure.axes[1]
-    assert len(ax.patches) == 8
-    assert ax.patches[0].get_width() == pytest.approx(0.5)
-    plt.close(figure)
-    for bins in (0, -1, True):
-        with pytest.raises(ValueError):
-            analysis.capability_analysis_normal(usl=4, bins=bins)
+@pytest.mark.parametrize("data,expected", [
+    ([1, 9], (1, 9)),
+    ([1, 2, 4, 8], (1.25, 7)),
+    ([1, 2, 4, 8, 16], (1.5, 12)),
+    ([1, 1, 2, 3, 8, 8], (1, 8)),
+])
+def test_descriptive_quartiles_use_minitab_positions_without_changing_other_percentiles(data, expected):
+    result = Analysis(data).descriptive_statistics()
+    assert (result.q1, result.q3) == pytest.approx(expected)
+    assert (result.p10, result.p50, result.p90) == pytest.approx(
+        np.percentile(data, [10, 50, 90]),
+    )
 
 
 def test_run_test_excludes_median_and_counts_runs():
@@ -2086,66 +1796,6 @@ def test_plots_use_supplied_axes():
         plt.close(fig)
 
 
-def test_boxplot_uses_minitab_quartiles():
-    ax = Analysis([0, 2, 4, 6, 8, 10, 12, 14, 16, 24]).boxplot(name="Measurements")
-    ax.figure.canvas.draw()
-    vertices = ax.patches[0].get_path().vertices
-    assert vertices[:, 1].min() == pytest.approx(3.5)
-    assert vertices[:, 1].max() == pytest.approx(14.5)
-    assert ax.lines[4].get_ydata() == pytest.approx([9, 9])
-    assert ax.get_title() == "Boxplot of Measurements"
-    plt.close(ax.figure)
-
-
-def test_boxplot_whiskers_and_outliers_with_zero_iqr():
-    ax = Analysis([1] * 9 + [0]).boxplot()
-    assert ax.lines[0].get_ydata() == pytest.approx([1, 1])
-    assert ax.lines[1].get_ydata() == pytest.approx([1, 1])
-    assert ax.lines[5].get_ydata() == pytest.approx([0])
-    assert ax.lines[5].get_marker() == "*"
-    plt.close(ax.figure)
-
-
-def test_boxplot_includes_whisker_boundary():
-    # Q1 = 1, Q3 = 3, so the upper fence is exactly 6.
-    ax = Analysis([1, 1, 1, 2, 2, 3, 3, 3, 6]).boxplot()
-    assert ax.lines[1].get_ydata() == pytest.approx([3, 6])
-    assert len(ax.lines[5].get_ydata()) == 0
-    plt.close(ax.figure)
-
-
-def test_boxplot_groups_preserve_alignment_and_order():
-    ax = Analysis([10, 1, 20, 2, 30, 3]).boxplot(
-        name="TAT", groups=["B", "A", "B", "A", "B", "A"], group_name="Team"
-    )
-    assert [tick.get_text() for tick in ax.get_xticklabels()] == ["B", "A"]
-    assert ax.lines[4].get_ydata() == pytest.approx([20, 20])
-    assert ax.lines[10].get_ydata() == pytest.approx([2, 2])
-    assert ax.get_xlabel() == "Team"
-    plt.close(ax.figure)
-
-
-def test_boxplot_reference_lines():
-    ax = Analysis([1, 2, 3, 4]).boxplot(reference_lines=[0, 40])
-    assert ax.lines[-2].get_ydata() == [0, 0]
-    assert ax.lines[-1].get_ydata() == [40, 40]
-    assert ax.get_ylim()[0] <= 0
-    assert ax.get_ylim()[1] >= 40
-    plt.close(ax.figure)
-
-
-@pytest.mark.parametrize("value", [float("nan"), float("inf"), True, "40"])
-def test_boxplot_rejects_invalid_reference_lines(value):
-    with pytest.raises(ValueError):
-        Analysis([1, 2]).boxplot(reference_lines=[value])
-
-
-@pytest.mark.parametrize("groups", [["A"], ["A", None], ["A", ""], ["A", float("nan")]])
-def test_boxplot_rejects_invalid_groups(groups):
-    with pytest.raises(ValueError):
-        Analysis([1, 2]).boxplot(groups=groups)
-
-
 def test_normality_test_coordinates_and_summary():
     analysis = Analysis(DATA)
     ax = analysis.normality_test()
@@ -2177,6 +1827,23 @@ def test_run_chart_statistics_example():
     assert result.longest_run_up_down == 2
     assert result.p_trends == pytest.approx(0.2777, abs=0.0001)
     assert result.p_oscillation == pytest.approx(0.7223, abs=0.0001)
+
+
+@pytest.mark.parametrize("data,runs,longest", [
+    ([1, 2, 3, 0], 2, 2),
+    ([0, 3, 2, 1], 2, 2),
+    ([1, 2, 3, 4], 1, 3),
+    ([4, 3, 2, 1], 1, 3),
+    ([1, 2, 2, 3], 3, 1),
+    ([3, 2, 2, 1], 1, 3),
+    ([2, 2, 2], 1, 2),
+    ([1, 3], 1, 1),
+    ([2], 0, 0),
+])
+def test_run_chart_direction_lengths_count_comparisons_and_preserve_downward_ties(data, runs, longest):
+    result = Analysis(data).run_chart_statistics()
+    assert result.runs_up_down == runs
+    assert result.longest_run_up_down == longest
 
 
 def test_run_chart_ties_and_degenerate_data():

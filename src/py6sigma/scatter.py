@@ -8,7 +8,7 @@ import numpy as np
 from matplotlib.axes import Axes
 from scipy import stats
 
-from .analysis import _group_indices
+from ._grouping import _group_indices
 
 
 def scatter_plot(

@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install package and development tools
+        run: python -m pip install ".[test,dev]"
+      - name: Lint correctness checks
+        run: python -m ruff check src tests tools
+      - name: Incremental type check
+        run: python -m mypy
+      - name: Regression tests
+        run: python -m pytest -q
+      - name: CLI smoke test
+        run: python -m py6sigma --help
+      - name: Build source and wheel distributions
+        run: python -m build
+      - name: Check distribution contents
+        run: python -m tools.check_distribution dist

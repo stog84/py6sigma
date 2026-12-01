@@ -1,6 +1,6 @@
 import pytest
 
-from py6sigma import select_statistical_method, xy_table_choice
+from py6sigma import control_chart_choice, select_control_chart, select_statistical_method, xy_table_choice
 
 
 def choose(**kwargs):
@@ -187,3 +187,55 @@ def test_invalid_inputs_are_rejected(kwargs):
     args.update(kwargs)
     with pytest.raises(ValueError):
         choose(**args)
+
+
+@pytest.mark.parametrize("size,expected", [(1, "I-MR"), (2, "Xbar-R"), (8, "Xbar-R"),
+                                         (9, "Xbar-S"), (30, "Xbar-S")])
+def test_control_chart_selector_uses_continuous_subgroup_size(size, expected):
+    result = select_control_chart(data_type="continuous", subgroup_size=size)
+    assert [(c.name, c.available) for c in result.candidates] == [(expected, True)]
+    assert not result.missing
+
+
+@pytest.mark.parametrize("kind,constant,expected", [
+    ("defectives", True, ["NP", "P"]), ("defectives", False, ["P"]),
+    ("defects", True, ["C", "U"]), ("defects", False, ["U"]),
+])
+def test_attribute_chart_selection_uses_count_meaning_and_exposure(kind, constant, expected):
+    result = select_control_chart(data_type="attribute", attribute_type=kind, constant_size=constant)
+    assert [c.name for c in result.candidates] == expected
+    assert all(c.available for c in result.candidates)
+    assert not result.missing
+    assert any("overdispersion" in warning and "not implemented" in warning for warning in result.warnings)
+
+
+@pytest.mark.parametrize("kwargs,missing", [
+    ({}, "data_type"),
+    ({"data_type": "continuous"}, "subgroup_size"),
+    ({"data_type": "attribute"}, "attribute_type"),
+    ({"data_type": "attribute", "attribute_type": "defects"}, "constant_size"),
+])
+def test_control_chart_selector_requests_missing_metadata_instead_of_guessing(kwargs, missing):
+    result = select_control_chart(**kwargs)
+    assert not result.candidates
+    assert any(missing in message for message in result.missing)
+
+
+def test_control_chart_selector_does_not_offer_unsupported_variable_continuous_subgroups():
+    result = select_control_chart(data_type="continuous", subgroup_size=5, constant_size=False)
+    assert [c.available for c in result.candidates] == [False]
+    assert any("not implemented" in warning for warning in result.warnings)
+    assert "Continuous: rational subgroups of 2-8: Xbar-R" in control_chart_choice()
+    assert "Defective units: equal sample sizes: NP, P" in control_chart_choice()
+    assert "Multiple defects: varying inspection exposure: U" in control_chart_choice()
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"data_type": "discrete"}, {"subgroup_size": True}, {"subgroup_size": 0},
+    {"subgroup_size": 2.5}, {"attribute_type": "unknown"}, {"constant_size": "yes"},
+    {"data_type": "continuous", "attribute_type": "defects"},
+    {"data_type": "attribute", "subgroup_size": 10},
+])
+def test_control_chart_selector_rejects_invalid_or_incompatible_metadata(kwargs):
+    with pytest.raises(ValueError):
+        select_control_chart(**kwargs)

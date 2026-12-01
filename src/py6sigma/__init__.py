@@ -13,18 +13,29 @@ from ._regression import LackOfFitResult, LinearRegressionResult, RegressionCoef
 from ._chi_square import ChiSquareMethod, ChiSquareResult, chi_square_test
 from ._one_proportion import OneProportionResult, one_proportion_test
 from ._two_proportion import TwoProportionResult, two_proportion_test
+from ._control_charts import (
+    ControlChartPanel, ControlChartResult, ControlChartTestResult, i_mr_chart, xbar_r_chart, xbar_s_chart,
+)
+from ._attribute_charts import AttributeControlChartResult, c_chart, np_chart, p_chart, u_chart
 from .pareto import pareto_chart
-from .method_selection import MethodCandidate, MethodSelection, select_statistical_method, xy_table_choice
+from .method_selection import (
+    MethodCandidate, MethodSelection, control_chart_choice, select_control_chart,
+    select_statistical_method, xy_table_choice,
+)
 from .scatter import scatter_plot
 
 __all__ = [
     "Analysis",
+    "AttributeControlChartResult",
     "AndersonResult",
     "AnovaGroupResult",
     "CapabilityPerformance",
     "CapabilityResult",
     "ChiSquareMethod",
     "ChiSquareResult",
+    "ControlChartPanel",
+    "ControlChartResult",
+    "ControlChartTestResult",
     "DescriptiveResult",
     "CorrelationPair",
     "CorrelationResult",
@@ -59,6 +70,15 @@ __all__ = [
     "chi_square_test",
     "one_proportion_test",
     "two_proportion_test",
+    "i_mr_chart",
+    "xbar_r_chart",
+    "xbar_s_chart",
+    "p_chart",
+    "np_chart",
+    "c_chart",
+    "u_chart",
+    "select_control_chart",
+    "control_chart_choice",
     "scatter_plot",
     "select_statistical_method",
     "xy_table_choice",
