@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 import py6sigma
+import py6sigma._box_cox as box_cox_module
 
 
 @pytest.mark.parametrize(
@@ -32,6 +33,21 @@ def test_individual_lambda_uses_moving_ranges_and_respects_order():
     )
     reordered = py6sigma.box_cox([1, 2, 8, 4])
     assert abs(reordered.lambda_value) > 0.1
+
+
+def test_near_zero_estimated_lambda_uses_log_transform(monkeypatch):
+    def near_zero_minimum(objective, **kwargs):
+        class Result:
+            success = True
+            x = 1.4501348137233684e-8
+            fun = objective(x)
+
+        return Result()
+
+    monkeypatch.setattr(box_cox_module, "minimize_scalar", near_zero_minimum)
+    result = py6sigma.box_cox([1, 2, 4, 8])
+    assert result.lambda_value == 0
+    assert result.transformed == pytest.approx(np.log([1, 2, 4, 8]))
 
 
 def test_subgroup_lambda_uses_within_not_overall_variation():

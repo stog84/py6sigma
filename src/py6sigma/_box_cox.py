@@ -174,7 +174,8 @@ def box_cox(
         candidates = [(-5.0, within_variation(-5.0)), (float(fit.x), float(fit.fun)),
                       (5.0, within_variation(5.0))]
         power, variation = min(candidates, key=lambda item: item[1])
-        if abs(power) < 1e-8:
+        # Bounded optimization resolves a zero minimum only to about sqrt(eps).
+        if abs(power) < 4 * np.sqrt(np.finfo(float).eps):
             power, variation = 0.0, baseline
         with np.errstate(over="ignore", invalid="ignore"):
             stdev = float(np.exp(np.mean(logs)) * variation)
