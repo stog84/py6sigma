@@ -75,7 +75,7 @@ def test_moods_median_is_available_for_three_non_normal_groups():
         samples=3, paired=False, distribution="non-normal",
     )
     assert [(candidate.name, candidate.available) for candidate in result.candidates] == [
-        ("Mood's median test", True), ("Kruskal-Wallis test", False)
+        ("Mood's median test", True), ("Kruskal-Wallis test", True)
     ]
 
 

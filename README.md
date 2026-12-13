@@ -114,6 +114,85 @@ py6sigma.show()
 Hypothesis-test conclusion headings show the selected confidence level; the
 decision still uses the corresponding significance level, `1 - confidence`.
 
+### Box-Cox transformation
+
+```python
+result = py6sigma.box_cox([12, 13, 11, 15, 18, 14])
+print(result)
+print(result.lambda_value, result.transformed)
+
+# Apply a specified power, or estimate from consecutive rational subgroups.
+log_data = py6sigma.Analysis([12, 13, 11, 15]).box_cox(lambda_value=0)
+grouped = py6sigma.box_cox([12, 13, 11, 15, 18, 14], subgroup_size=2)
+```
+
+Inputs must be finite and strictly positive. For a nonzero lambda, transformed
+values are `x**lambda`; for zero, they are `log(x)`. In particular, negative
+powers reverse the order of the observations. These values differ in scale
+and offset from the conventional `(x**lambda - 1) / lambda` definition.
+If lambda is omitted, the search is limited to [-5, 5] and minimizes the
+within-process standard deviation of geometrically standardized transformed
+values. Individual observations use adjacent moving ranges; consecutive,
+complete, equal-sized subgroups use pooled within-subgroup variation.
+An estimate within `1e-8` of zero is set to zero to avoid a numerical near-zero
+power producing values near 1 instead of logarithms. Otherwise the estimated
+lambda is not rounded. Confidence limits, automatic selection of simple powers,
+and integration with capability analysis or control charts are not provided.
+Fixed lambda can be applied to constant data; estimation requires positive
+within-process variation.
+
+For an exploratory before-and-after Anderson-Darling comparison:
+
+```python
+comparison = py6sigma.Analysis([12, 13, 11, 15, 18, 14]).box_cox_explore()
+print(comparison)
+if comparison.proposed is not None:
+    transformed = comparison.proposed.transformation.transformed
+    py6sigma.Analysis(transformed).normality_test()
+```
+
+`box_cox_explore` also works as a standalone function. It tests the original
+data and each of the powers `0.5`, `0`, `-0.5`, `-1`, `2`, in that order,
+each applied independently to the original observations. It proposes the
+first candidate whose nominal p-value is greater than the selected
+`significance_level` (0.05 by default), or returns no proposal. All candidates
+are reported even after a proposal is found. This is a separate exploratory
+selection rule, not the within-process optimization above. At least five
+nonconstant observations are required.
+
+The candidate p-values are not calibrated for choosing a transformation using
+the same data and must not be used as confirmatory p-values. A non-significant
+test does not establish normality; an independent validation sample may help.
+These tests assume independent observations from one distribution; grouped,
+serially dependent or unstable data require appropriate analysis.
+
+Use time-ordered observations and rational subgroups, and investigate process
+stability, outliers, and measurement quality before fitting a transformation.
+Transformation does not guarantee normality or fix an unstable process. Assess
+the transformed data and the assumptions of the intended analysis; transform
+specification limits consistently and reverse their roles for negative powers.
+
+### Stem-and-leaf plot
+
+```python
+result = py6sigma.Analysis([44, 46, 47, 49, 63, 64, 66, 68, 72, 75]).stem_leaf_plot()
+print(result)
+
+# Choose the leaf precision and divide each stem into two rows.
+print(py6sigma.stem_leaf_plot([1.2, 1.8, 2.1, 2.7], leaf_unit=0.1, split=2))
+```
+
+The textual display includes sample size, leaf unit, cumulative depths, stems,
+and ordered leaves. The depth in parentheses is the count in the row containing
+the numerical median; if the median lies in an empty row, the depth is `(0)`.
+Negative stems include `-0`, and their leaves are shown in decreasing order.
+Digits beyond the leaf unit are truncated toward zero, so a displayed leaf is
+an approximation when the input has additional precision. `leaf_unit` must be
+a positive power of ten; `split` is 1, 2, or 5 rows per stem. By default the
+unit is chosen from the data range and may differ from other software's
+automatic scaling. More than 500 rows is rejected; choose a coarser unit.
+Grouped plots and trimmed-outlier rows are not implemented.
+
 ### Numerical conventions and corrections
 
 Descriptive Q1/Q3 use the n+1 interpolation convention (`method="weibull"`),
@@ -765,6 +844,35 @@ exclusive; structural zeros require a different analysis. Failure to reject
 independence is not proof of independence, and association does not establish
 causation. This is not a goodness-of-fit or paired-categorical test.
 
+### Kruskal-Wallis test
+
+```python
+result = py6sigma.Analysis(values).kruskal_wallis_test(
+    groups, name="Response", group_name="Factor", confidence_level=0.95
+)
+print(result)
+print(result.statistic, result.p_value, result.groups)
+```
+
+The test compares ranks across two or more independent groups without assuming
+normality. It reports each group's median, mean rank, and descriptive z-value.
+The z-values compare each group's mean rank with the pooled mean rank; they
+are not pairwise tests.
+The printable table sorts numeric groups numerically and text groups
+alphabetically; `result.groups` retains their first-appearance order.
+Ranks use the pooled observations and average ranks for ties. With ties, the
+report gives both unadjusted and tie-adjusted H statistics, approximate
+chi-square p-values, and separate conclusions; `statistic` and `p_value`
+are tie-adjusted. All-identical observations are rejected.
+
+The null hypothesis is that group distributions are identical. A significant
+result suggests a rank difference, but does not identify which groups differ
+or establish causation. Interpreting the result as a median difference requires
+similarly shaped distributions. Independence
+is essential, and the chi-square approximation can be unreliable with fewer
+than five observations in any group; the report warns in that case. No exact
+test or pairwise comparisons are provided. Non-rejection does not prove equality.
+
 ### Mood's median test
 
 ```python
@@ -905,6 +1013,34 @@ samples. This test is not for paired observations.
 
 ### One-way ANOVA
 
+For a standalone interval plot of sample means, without running ANOVA:
+
+```python
+ax = py6sigma.interval_plot(
+    [12, 13, 14, 15, 11, 12],
+    groups=["A", "A", "A", "B", "B", "B"],
+    name="Measurement", group_name="Machine",
+)
+# Also: py6sigma.Analysis(values).interval_plot(groups=groups)
+# Separate samples: py6sigma.interval_plot({"A": sample_a, "B": sample_b})
+py6sigma.show()
+```
+
+By default the plot labels each sample mean and shows separate, two-sided 95%
+t confidence intervals. Set `confidence_level` between 0 and 1, `pooled=True` to use a
+pooled within-group standard deviation and degrees of freedom, or
+`bonferroni=True` for simultaneous intervals. A standalone sample or one
+categorical grouping variable is supported; mappings allow unequal sample
+lengths. Individual intervals require at least two observations per group;
+pooled intervals require at least one within-group degree of freedom.
+Zero standard errors produce a warning and collapsed intervals.
+
+The t intervals assume independent observations and approximately normal
+populations within groups; pooled intervals also assume a common variance.
+Interval overlap is not a substitute for an appropriate test of differences.
+Paired, multilevel-grouped, one-sided and standard-error plots are not
+implemented in this function.
+
 ```python
 import py6sigma
 
@@ -939,6 +1075,41 @@ and equal population variances. Check these assumptions and the study design
 before interpreting the result. A significant result indicates that not all
 group means are equal; it does not identify which groups differ. Pairwise
 comparisons and post-hoc tests are not included.
+
+### One-way analysis of means
+
+```python
+result = py6sigma.Analysis(values).one_way_anom(
+    groups, name="Measurement", group_name="Machine", significance_level=0.05
+)
+print(result)
+ax = result.plot()
+py6sigma.show()
+# Also: py6sigma.one_way_anom(values, groups)
+```
+
+Normal-theory ANOM compares each group mean with the sample-size-weighted
+grand mean using a pooled within-group standard deviation. Points outside their
+decision limits are flagged; unequal sample sizes produce different limits for
+each group. The result provides the group means, limits, signals, critical value
+and method. The plot shows the grand mean and the decision-limit values at the
+right edge; when limits differ, those values belong to the final group. All
+group-specific limits are available in the result. For caller-supplied axes,
+use a layout that leaves room for labels outside the plot. A lack of signals
+does not establish equality. These are decision limits, not
+process-control limits or pairwise confidence intervals; p-values are not
+calculated.
+
+The method assumes independent observations, approximately normal distributions
+within groups, and equal population variances. It requires at least two groups,
+positive within-group variation, and at least one residual degree of freedom.
+The two-group balanced case uses a t critical value. Other balanced cases with
+alpha from 0.001 to 0.1 use numerical integration of the ANOM distribution,
+limited to 30 groups. The reported uncertainty is an approximate estimate,
+not a guaranteed error bound; a nonconvergent calculation or a decision too
+close to its estimated numerical uncertainty raises an error. Unequal sizes, or
+balanced designs outside that alpha range, use a Sidak-type t approximation.
+The balanced critical values are not certified against every design or alpha.
 
 ### Paired t-test
 

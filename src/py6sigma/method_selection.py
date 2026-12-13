@@ -289,7 +289,7 @@ def select_statistical_method(
             )
         else:
             add("Mood's median test", "Compares group medians; check independence and limitations.", available=True)
-            add("Kruskal-Wallis test", "Compares distributions of independent groups; median interpretation requires assumptions.")
+            add("Kruskal-Wallis test", "Compares ranks of independent groups; median interpretation requires assumptions.", available=True)
     elif y_type == "continuous" and x_type == "continuous" and objective in ("correlation", "regression"):
         if objective == "correlation":
             add("Correlation analysis", "Pearson measures linear association; Spearman measures rank association.", available=True)

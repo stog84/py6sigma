@@ -22,6 +22,7 @@ from ._equal_variances import EqualVarianceGroup, EqualVarianceTest, EqualVarian
 from ._one_sample_sign import OneSampleSignResult, calculate_one_sample_sign
 from ._mann_whitney import MannWhitneyResult, calculate_mann_whitney
 from ._moods_median import MoodMedianResult, calculate_moods_median
+from ._kruskal_wallis import KruskalWallisResult, calculate_kruskal_wallis
 from ._correlation import CorrelationResult, calculate_correlation
 from ._regression import LinearRegressionResult, calculate_linear_regression, calculate_polynomial_regression
 from ._hypothesis import conclusion, conclusion_heading
@@ -29,6 +30,10 @@ from ._one_proportion import OneProportionResult, one_proportion_test
 from ._two_proportion import TwoProportionResult, two_proportion_test
 from ._control_charts import ChartTests, ControlChartResult, i_mr_chart, xbar_r_chart, xbar_s_chart
 from ._attribute_charts import AttributeControlChartResult, c_chart, np_chart, p_chart, u_chart
+from ._anom import OneWayAnomResult, one_way_anom
+from ._box_cox import BoxCoxExplorationResult, BoxCoxResult, box_cox, box_cox_explore
+from ._stem_leaf import StemLeafResult, stem_leaf_plot
+from .interval_plot import interval_plot
 from ._grouping import _group_indices
 from ._capability_normal import (
     CapabilityPerformance as CapabilityPerformance, CapabilityResult,
@@ -699,6 +704,19 @@ class Analysis:
             kurtosis=float("nan") if constant else float(stats.kurtosis(d)),
         )
 
+    def box_cox(self, *, subgroup_size: int = 1, lambda_value: float | None = None) -> BoxCoxResult:
+        """Transform the observations or estimate lambda from within-process variation."""
+        return box_cox(self._data, subgroup_size=subgroup_size, lambda_value=lambda_value)
+
+    def box_cox_explore(self, *, significance_level: float = 0.05) -> BoxCoxExplorationResult:
+        """Explore common transformations with Anderson-Darling diagnostics."""
+        return box_cox_explore(self._data, significance_level=significance_level)
+
+    def stem_leaf_plot(self, *, leaf_unit: float | None = None, split: int = 1,
+                       name: str | None = None) -> StemLeafResult:
+        """Return a stem-and-leaf display with cumulative depths."""
+        return stem_leaf_plot(self._data, leaf_unit=leaf_unit, split=split, name=self._name if name is None else name)
+
     def run_test(self, *, significance_level: float = 0.05) -> RunsResult:
         significance_level = _validate_significance_level(significance_level)
         median = np.median(self._data)
@@ -1283,6 +1301,32 @@ class Analysis:
             ),
         )
 
+    def kruskal_wallis_test(
+        self,
+        groups: Iterable[str | Real],
+        *,
+        group_name: str = "Group",
+        name: str | None = None,
+        confidence_level: float = 0.95,
+    ) -> KruskalWallisResult:
+        """Compare ranks across independent groups using the Kruskal-Wallis test."""
+        grouped = _group_indices(groups, self._data.size)
+        if len(grouped) < 2:
+            raise ValueError("Kruskal-Wallis test requires at least two groups")
+        for value, label in ((group_name, "group_name"), (name, "name")):
+            if value is not None and (
+                not isinstance(value, str) or not value.strip() or "\n" in value or "\r" in value
+            ):
+                raise ValueError(f"{label} must be a non-empty single-line string")
+        if (isinstance(confidence_level, (bool, np.bool_)) or not isinstance(confidence_level, Real)
+                or not isfinite(confidence_level) or not 0 < confidence_level < 1):
+            raise ValueError("confidence_level must be a finite number between 0 and 1, exclusive")
+        return calculate_kruskal_wallis(
+            [self._data[indices] for indices in grouped.values()], list(grouped),
+            name=self._name if name is None else name, group_name=group_name,
+            confidence_level=float(confidence_level),
+        )
+
     def moods_median_test(
         self,
         groups: Iterable[str | Real],
@@ -1312,6 +1356,20 @@ class Analysis:
         return calculate_moods_median(
             samples, list(grouped), name=self._name if name is None else name,
             group_name=group_name, confidence_level=float(confidence_level), ties=ties,
+        )
+
+    def one_way_anom(
+        self,
+        groups: Iterable[str | Real],
+        *,
+        group_name: str = "Group",
+        name: str | None = None,
+        significance_level: float = 0.05,
+    ) -> OneWayAnomResult:
+        """Compare group means to the weighted grand mean using one-way ANOM."""
+        return one_way_anom(
+            self._data, groups, name=self._name if name is None else name,
+            group_name=group_name, significance_level=significance_level,
         )
 
     def one_way_anova(
@@ -1450,6 +1508,18 @@ class Analysis:
         ax.hist(self._data, bins="auto", edgecolor="black")
         ax.set(title="Histogram", xlabel="Value", ylabel="Frequency")
         return ax
+
+    def interval_plot(
+        self, ax: Axes | None = None, *, groups: Iterable[str | Real] | None = None,
+        confidence_level: float = 0.95, pooled: bool = False, bonferroni: bool = False,
+        name: str | None = None, group_name: str | None = None,
+    ) -> Axes:
+        """Plot t confidence intervals for the mean, optionally by group."""
+        return interval_plot(
+            self._data, groups=groups, confidence_level=confidence_level, pooled=pooled,
+            bonferroni=bonferroni, name=self._name if name is None else name,
+            group_name=group_name, ax=ax,
+        )
 
     def boxplot(
         self, ax: Axes | None = None, *, name: str | None = None,

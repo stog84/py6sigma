@@ -47,10 +47,14 @@ do not combine moving code with changing statistical formulas or defaults.
 | Normal capability for individual observations | [_capability_normal.py](src/py6sigma/_capability_normal.py) | `Analysis.capability`, `Analysis.capability_analysis_normal` | [test_capability.py](tests/test_capability.py), related cross-family tests in [test_analysis.py](tests/test_analysis.py) |
 | One variance | [_one_variance.py](src/py6sigma/_one_variance.py) | `Analysis.one_variance_test` | [test_one_variance.py](tests/test_one_variance.py), cross-family report checks in [test_analysis.py](tests/test_analysis.py) |
 | Two/equal variances | [_two_variance.py](src/py6sigma/_two_variance.py), [_equal_variances.py](src/py6sigma/_equal_variances.py) | `Analysis.two_variance_test`, `Analysis.test_equal_variances` | [test_analysis.py](tests/test_analysis.py) |
-| Sign, rank and median tests | [_one_sample_sign.py](src/py6sigma/_one_sample_sign.py), [_mann_whitney.py](src/py6sigma/_mann_whitney.py), [_moods_median.py](src/py6sigma/_moods_median.py) | Corresponding `Analysis` methods | [test_analysis.py](tests/test_analysis.py) |
+| Sign, rank and median tests | [_one_sample_sign.py](src/py6sigma/_one_sample_sign.py), [_mann_whitney.py](src/py6sigma/_mann_whitney.py), [_moods_median.py](src/py6sigma/_moods_median.py), [_kruskal_wallis.py](src/py6sigma/_kruskal_wallis.py) | Corresponding `Analysis` methods | [test_analysis.py](tests/test_analysis.py), [test_kruskal_wallis.py](tests/test_kruskal_wallis.py) |
 | Correlation and regression | [_correlation.py](src/py6sigma/_correlation.py), [_regression.py](src/py6sigma/_regression.py) | `Analysis.correlation_analysis`, `Analysis.linear_regression` | [test_analysis.py](tests/test_analysis.py) |
 | Counts and proportions | [_chi_square.py](src/py6sigma/_chi_square.py), [_one_proportion.py](src/py6sigma/_one_proportion.py), [_two_proportion.py](src/py6sigma/_two_proportion.py) | Standalone functions and `Analysis` adapters | [test_analysis.py](tests/test_analysis.py) |
 | Control charts | [_control_charts.py](src/py6sigma/_control_charts.py), [_attribute_charts.py](src/py6sigma/_attribute_charts.py) | `i_mr_chart`, `xbar_r_chart`, `xbar_s_chart`, `p_chart`, `np_chart`, `c_chart`, `u_chart` and adapters | [test_control_charts.py](tests/test_control_charts.py) |
+| Box-Cox transformation | [_box_cox.py](src/py6sigma/_box_cox.py) | `box_cox`, `Analysis.box_cox`, `box_cox_explore`, `Analysis.box_cox_explore` | [test_box_cox.py](tests/test_box_cox.py) |
+| Stem-and-leaf plot | [_stem_leaf.py](src/py6sigma/_stem_leaf.py) | `stem_leaf_plot`, `Analysis.stem_leaf_plot` | [test_stem_leaf.py](tests/test_stem_leaf.py) |
+| Mean interval plot | [interval_plot.py](src/py6sigma/interval_plot.py) | `interval_plot`, `Analysis.interval_plot` | [test_interval_plot.py](tests/test_interval_plot.py) |
+| One-way analysis of means | [_anom.py](src/py6sigma/_anom.py) | `one_way_anom`, `Analysis.one_way_anom` | [test_anom.py](tests/test_anom.py) |
 | Boxplots, Pareto and scatter plots | [analysis.py](src/py6sigma/analysis.py), [pareto.py](src/py6sigma/pareto.py), [scatter.py](src/py6sigma/scatter.py) | `Analysis.boxplot`, `pareto_chart`, `scatter_plot` | [test_plots.py](tests/test_plots.py) |
 | Shared grouping | [_grouping.py](src/py6sigma/_grouping.py) | Internal grouping for analyses and plots | [test_analysis.py](tests/test_analysis.py), [test_plots.py](tests/test_plots.py) |
 | Shared chart rendering and baseline checks | [_chart_common.py](src/py6sigma/_chart_common.py) | Internal helpers for variable and attribute charts | [test_control_charts.py](tests/test_control_charts.py) |
@@ -119,6 +123,48 @@ public CI never downloads or publishes those references.
    private numerical references when available without changing their targets
    or tolerances merely to make a refactor pass.
 6. Update this map if ownership changes and document intentional API changes.
+
+Box-Cox transforms positive observations with `x**lambda` (or `log(x)` at
+zero); omitted lambda minimizes standardized within-process variation over
+[-5, 5]. Individual data use adjacent moving ranges; equal-sized consecutive
+subgroups use bias-corrected pooled variation. Estimated lambda within `1e-8`
+of zero is set to zero; otherwise it is not rounded. It returns transformed
+observations, not confidence limits or an automatic simple-power selection.
+It does not automatically transform control charts or capability
+analyses, assess process stability, or guarantee normality.
+Separately, `box_cox_explore` compares Anderson-Darling diagnostics for the
+original data and fixed powers 0.5, 0, -0.5, -1, 2, each applied to the
+original data. It reports every candidate and proposes the first with nominal
+p > alpha, or none; it does not estimate an optimal power. The transformed
+p-values are exploratory and uncalibrated for selection on the same data.
+Non-rejection does not establish normality. The tests assume independent
+observations from one distribution; use appropriate methods for dependent,
+grouped, or unstable data.
+
+`stem_leaf_plot` returns a printable stem-and-leaf result with depths and
+negative stems. A power-of-ten leaf unit may be specified; otherwise it is
+selected from the range. `split` controls 1, 2 or 5 rows per stem. Digits
+beyond the leaf are truncated toward zero. The median row shows its count,
+including `(0)` if the numerical median falls in an empty row. Automatic
+scaling, negative cases and split stems are not broadly externally validated;
+grouping and trimmed-outlier rows are unsupported.
+
+`interval_plot` produces two-sided t intervals for one mean or one grouping
+factor; a mapping also accepts separate sample columns. The default uses
+individual sample standard deviations; `pooled=True` uses a common pooled
+estimate and residual degrees of freedom, and `bonferroni=True` adjusts for
+simultaneous coverage. It returns Matplotlib axes. Verify independent
+observations and approximate within-group normality; pooling also requires
+common variance. Interval overlap is not a test of mean differences.
+
+`one_way_anom` compares group means with the sample-size-weighted grand mean
+under independent, approximately normal observations and common variance.
+It is not a control chart or a pairwise comparison. Balanced designs with more
+than two groups and alpha from 0.001 to 0.1 use randomized quasi-Monte Carlo
+integration, with an estimated numerical uncertainty and explicit convergence
+failure; other multi-group designs use a Sidak-type t approximation. The
+balanced numerical method supports at most 30 groups and has limited external
+validation.
 
 ## Terminology
 
@@ -196,6 +242,7 @@ print(selection.warnings)
   `Analysis.test_equal_variances` for two or more independent groups,
   `Analysis.mann_whitney_test` for independent samples,
   `Analysis.moods_median_test` for two or more independent groups,
+  `Analysis.kruskal_wallis_test` for ranks in two or more independent groups,
   `Analysis.correlation_analysis` for paired variables (Pearson or Spearman),
   `chi_square_test` for association in a two-way table of independent counts,
   `one_proportion_test` or `Analysis.one_proportion_test` for a binary proportion,
